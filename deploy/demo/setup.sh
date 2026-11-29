@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Richtet Schwarmstack für das Self-Hosting ein und startet es (ADR 0011).
+# Demo-Modus: richtet Schwarmstack zum Ausprobieren ein und startet es (ADR 0011).
 #
-#   git clone --branch vX.Y.Z <repo> && cd schwarmstack/deploy/self-hosting && ./setup.sh
-#   ./setup.sh --lokal    # Demo-Modus auf localhost, ohne Zertifikat, nur zum Ausprobieren
+#   git clone --branch vX.Y.Z <repo> && cd schwarmstack/deploy/demo && ./setup.sh --lokal
+#
+# Das Self-Hosting mit Zertifikat läuft ohne dieses Skript: `.env` ausfüllen und
+# `docker compose up -d` in deploy/self-hosting/ (docs/betrieb/self-hosting.md). Der Aufruf
+# ohne --lokal bleibt hier vorerst erhalten, bis der Demo-Modus neu geregelt ist (#142).
 #
 # Das Skript fragt, was es nicht schon weiß, erzeugt alle Geheimnisse selbst und schreibt die
 # .env. Es läuft auch ohne Rückfragen, wenn alle Werte als Umgebungsvariablen gesetzt sind
@@ -167,7 +170,7 @@ elif [[ -z $lokal && ${DNS_PRUEFEN:-ja} != nein ]]; then
 fi
 
 for programm in docker curl; do
-  command -v "$programm" >/dev/null || fehler "$programm fehlt. Siehe docs/betrieb/self-hosting.md."
+  command -v "$programm" >/dev/null || fehler "$programm fehlt. Siehe docs/betrieb/self-hosting.md (Demo-Modus)."
 done
 docker compose version >/dev/null 2>&1 || fehler "Docker Compose (Plugin) fehlt."
 docker info >/dev/null 2>&1 || fehler "Docker antwortet nicht. Läuft der Dienst (auf dem Mac: Docker Desktop oder OrbStack gestartet?), und darf dieser Benutzer ihn nutzen?"

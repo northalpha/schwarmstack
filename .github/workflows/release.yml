@@ -174,9 +174,15 @@ jobs:
           name: pruefsummen
       - name: Release-Text aus dem Changelog
         run: uv run --no-project python scripts/release.py text "$VERSION" > release-text.md
+      - name: Self-Hosting-Dateien packen (ohne Git-Clone nutzbar)
+        run: |
+          paket="schwarmstack-self-hosting-v$VERSION"
+          mkdir "$paket"
+          cp deploy/self-hosting/{compose.yaml,compose.garage.yaml,Caddyfile,garage.toml,.env.example} "$paket/"
+          zip -r "$paket.zip" "$paket"
       - name: Tag setzen und GitHub Release anlegen
         run: |
-          gh release create "v$VERSION" pruefsummen.txt \
+          gh release create "v$VERSION" pruefsummen.txt "schwarmstack-self-hosting-v$VERSION.zip" \
             --title "v$VERSION" \
             --notes-file release-text.md \
             --target "$GITHUB_SHA"

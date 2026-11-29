@@ -14,7 +14,7 @@ Bereite den Release `<version>` vor (Form `X.Y.Z`, ohne „v“). Der Skill öff
 4. **Changelog sammeln:** `uv run python scripts/changelog.py sammeln <version>`. Ist `changelog.d/` leer, gibt es nichts zu veröffentlichen: abbrechen.
 5. **Version setzen:** `uv run python scripts/release.py version <version>`, danach `uv lock`, damit `uv.lock` dieselbe Version trägt.
 6. **Prüfen:** `scripts/pruefen.sh` (Cloud: ggf. `dockerd &>/tmp/dockerd.log &`, sonst `--schnell` und im PR sagen, dass es so war).
-7. **Committen und pushen:** ein Commit „Release vX.Y.Z“ mit genau diesen Änderungen: `CHANGELOG.md`, gelöschte `changelog.d/*.md`, `pyproject.toml`, `uv.lock`.
+7. **Committen und pushen:** ein Commit „Release vX.Y.Z“ mit genau diesen Änderungen: `CHANGELOG.md`, gelöschte `changelog.d/*.md`, `pyproject.toml`, `deploy/self-hosting/.env.example` (Image-Tag), `uv.lock`.
 8. **PR „Release vX.Y.Z“ gegen `main` anlegen** nach `docs/agents/pull-requests.md` und Skill `pr`. Der Text nennt den Changelog-Abschnitt und sagt: Der Merge löst den Release aus (Tests, Image für `linux/amd64` und `linux/arm64` nach `ghcr.io/northalpha/schwarmstack`, dann Tag und GitHub Release). Danach den PR abonnieren, auf die CI warten und melden. **Nicht mergen.**
 
 ## Danach

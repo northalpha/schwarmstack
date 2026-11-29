@@ -89,7 +89,7 @@ class CampaignForm(forms.ModelForm):
 
 @admin.register(Campaign, site=site)
 class CampaignAdmin(admin.ModelAdmin):
-    """Genau eine Aktion (ADR 0004): weder anlegen noch löschen, nur ändern."""
+    """Genau eine Aktion (ADR 0004): anlegen nur, solange es keine gibt; nie löschen."""
 
     form = CampaignForm
     fields = [
@@ -104,7 +104,7 @@ class CampaignAdmin(admin.ModelAdmin):
     ]
 
     def has_add_permission(self, request):
-        return False
+        return Campaign.current() is None and super().has_add_permission(request)
 
     def has_delete_permission(self, request, obj=None):
         return False

@@ -78,7 +78,7 @@ Danach ist die Teilnahmeseite unter <http://localhost:8000/> erreichbar, der Adm
 
 ## Self-Hosting
 
-Ein Skript richtet App, Caddy (TLS) und S3-kompatiblen Speicher (Garage) mit Docker Compose ein: `deploy/self-hosting/setup.sh`, beschrieben in [`docs/betrieb/self-hosting.md`](docs/betrieb/self-hosting.md) ([ADR 0011](docs/adr/0011-release-und-selbstbetrieb.md)). Zum Ausprobieren mit Docker, auch auf dem Mac mit Apple Silicon, startet `./setup.sh --lokal` alles auf `localhost` ohne Zertifikat. Wie die Betreiber der DZVF-Aktion ausrollen (GitHub Actions, eigener S3-Speicher), steht in [`docs/betrieb/deployment.md`](docs/betrieb/deployment.md).
+Ohne Skript und ohne GitHub-Deployment: `.env.example` nach `.env` kopieren, Werte, Schlüssel, Passwörter und Hostnamen eintragen, `docker compose up -d`. Compose startet App, Caddy (TLS) und die Einrichtung (Datenbank, Bucket, erstes Betreiber-Konto); als Speicher dient ein externer S3-Dienst oder Garage auf demselben Server. Die Dateien liegen in `deploy/self-hosting/` und als ZIP an jedem Release, beschrieben in [`docs/betrieb/self-hosting.md`](docs/betrieb/self-hosting.md) ([ADR 0011](docs/adr/0011-release-und-selbstbetrieb.md)). Zum Ausprobieren mit Docker, auch auf dem Mac mit Apple Silicon, startet `deploy/demo/setup.sh --lokal` alles auf `localhost` ohne Zertifikat. Wie die Betreiber der DZVF-Aktion ausrollen (GitHub Actions, eigener S3-Speicher), steht in [`docs/betrieb/deployment.md`](docs/betrieb/deployment.md).
 
 Wichtig für jeden Betreiber: Der mitgelieferte Datenschutzhinweis ist auf die DZVF-Aktion zugeschnitten. Wer Schwarmstack selbst hostet, braucht einen eigenen Hinweis und ist selbst dafür verantwortlich. Das hier ist keine Rechtsberatung.
 

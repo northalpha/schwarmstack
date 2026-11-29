@@ -129,7 +129,7 @@ Ein Push auf `main` (oder *Run workflow* mit einem vorhandenen `sha-…`-Tag) st
 
 ## 8. Aktion anlegen
 
-Einmalig von Hand, mit kleiner Gesamtgrenze für Staging. Der Deploy selbst fasst außer Migrationen keine Daten an.
+Einmalig, mit kleiner Gesamtgrenze für Staging. Das geht im Admin unter „Aktion“ (solange es keine gibt) oder von Hand. Der Deploy selbst fasst außer Migrationen keine Daten an.
 
 ```bash
 ssh deploy@<ip>

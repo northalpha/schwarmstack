@@ -160,9 +160,9 @@ _Avoid_: Kopie, doppelter Upload
 ### Betrieb
 
 **Self-Hosting**:
-Schwarmstack auf eigener Hardware betreiben, egal wo: App, Caddy und Garage per `deploy/self-hosting/setup.sh` und Compose, mit Zertifikat, ohne GitHub-Deployment (ADR 0011). Gedacht für andere Betreiber; wie die DZVF-Instanz ausgerollt wird, steht in `docs/betrieb/deployment.md`.
+Schwarmstack auf eigener Hardware betreiben, egal wo: App und Caddy per `docker compose up` und ausgefüllter `.env` aus `deploy/self-hosting/`, mit Zertifikat, ohne Skript und ohne GitHub-Deployment (ADR 0011). Der Speicher ist ein externer S3-Dienst oder Garage auf demselben Server. Gedacht für andere Betreiber; wie die DZVF-Instanz ausgerollt wird, steht in `docs/betrieb/deployment.md`.
 _Avoid_: Selbstbetrieb, Eigenbetrieb
 
 **Demo-Modus** (`--lokal`):
-Der Weg, Schwarmstack nur auszuprobieren: alles auf `localhost`, ohne Zertifikat, mit Demo-Angaben, nur zum Ausprobieren und nicht für Teilnehmerdaten. Eine Betriebsart des Self-Hostings, kein eigener Betrieb. Wer es ausprobiert, bekommt keinen Rollennamen: Es ist eine Person, die Schwarmstack ausprobiert, und kein Fachbegriff.
+Der Weg, Schwarmstack nur auszuprobieren (`deploy/demo/setup.sh --lokal`): alles auf `localhost`, ohne Zertifikat, mit Demo-Angaben, nur zum Ausprobieren und nicht für Teilnehmerdaten. Eine Betriebsart des Self-Hostings, kein eigener Betrieb. Wer es ausprobiert, bekommt keinen Rollennamen: Es ist eine Person, die Schwarmstack ausprobiert, und kein Fachbegriff.
 _Avoid_: Probemodus, Probierer, Testmodus

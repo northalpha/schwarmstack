@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Installer-Test für das Self-Hosting (ADR 0011, CI-Job „installer“, Ticket #105).
+# Test des Demo-Modus (ADR 0011, CI-Job „installer“, Ticket #105; der Compose-Weg des
+# Self-Hostings hat scripts/self-hosting-test.sh).
 #
-#   scripts/installer-test.sh              # Image bauen, setup.sh --lokal zweimal laufen lassen
-#   IMAGE=name:tag scripts/installer-test.sh   # ein schon gebautes Image nehmen
+#   scripts/demo-test.sh              # Image bauen, setup.sh --lokal zweimal laufen lassen
+#   IMAGE=name:tag scripts/demo-test.sh   # ein schon gebautes Image nehmen
 #
-# Läuft mit einem Arbeitsverzeichnis aus deploy/self-hosting/ in einem Wegwerf-Ordner und fasst das Repo nicht an.
+# Läuft mit einem Arbeitsverzeichnis aus deploy/demo/ in einem Wegwerf-Ordner und fasst das Repo nicht an.
 # Prüft: /healthz antwortet mit ok, der Bucket ist eingerichtet, CORS besteht den Preflight wie
 # im Browser, und ein zweiter Lauf von setup.sh ändert .env, garage.toml und die Datenbank nicht.
 # Braucht Docker und freie Ports 80 und 443. Ein vollständiger Upload-Test gehört nicht dazu.
@@ -27,9 +28,9 @@ export IMAGE IMAGE_TAG=${IMAGE_TAG:-test}
 arbeit=$(mktemp -d)
 mkdir -p "$arbeit/deploy"
 cp "$wurzel/pyproject.toml" "$arbeit/"
-cp -r "$wurzel/deploy/self-hosting" "$arbeit/deploy/self-hosting"
-rm -rf "$arbeit/deploy/self-hosting/data" "$arbeit/deploy/self-hosting/.env"
-ordner=$arbeit/deploy/self-hosting
+cp -r "$wurzel/deploy/demo" "$arbeit/deploy/demo"
+rm -rf "$arbeit/deploy/demo/data" "$arbeit/deploy/demo/.env"
+ordner=$arbeit/deploy/demo
 
 aufraeumen() {
   status=$?
@@ -39,7 +40,7 @@ aufraeumen() {
   (cd "$ordner" && docker compose down --volumes --remove-orphans) >/dev/null 2>&1 || true
   # data/ gehört nach dem Lauf dem Benutzer im Image.
   docker run --rm --user root --entrypoint rm --volume "$arbeit:/arbeit" \
-    "$IMAGE:$IMAGE_TAG" -rf /arbeit/deploy/self-hosting/data >/dev/null 2>&1 || true
+    "$IMAGE:$IMAGE_TAG" -rf /arbeit/deploy/demo/data >/dev/null 2>&1 || true
   rm -rf "$arbeit"
   exit "$status"
 }
@@ -125,4 +126,4 @@ if [[ $vorher != "$nachher" ]]; then
 fi
 pruefen
 
-schritt "Installer-Test bestanden"
+schritt "Demo-Test bestanden"

@@ -9,4 +9,6 @@ node_modules/
 *.whl
 
 deploy/self-hosting/.env
+deploy/demo/.env
 deploy/self-hosting/data/
+deploy/demo/data/

@@ -61,6 +61,23 @@ def test_version_setzen(tmp_path):
     )
 
 
+def test_image_tag_der_env_vorlage_setzen(tmp_path):
+    vorlage = tmp_path / ".env.example"
+    vorlage.write_text("DOMAIN=x\nIMAGE_TAG=v0.1.0\nS3_BUCKET=b\n")
+    release.setze_image_tag(vorlage, "0.2.0")
+    assert vorlage.read_text() == "DOMAIN=x\nIMAGE_TAG=v0.2.0\nS3_BUCKET=b\n"
+
+
+def test_env_vorlage_nennt_den_tag_dieser_version():
+    """Die Vorlage gehört zum Release: Der Tag darin ist die Version aus pyproject.toml."""
+    tag = next(
+        line.split("=", 1)[1]
+        for line in release.ENV_EXAMPLE.read_text().splitlines()
+        if line.startswith("IMAGE_TAG=")
+    )
+    assert tag == f"v{release.projekt_version()}"
+
+
 CHANGELOG = """# Changelog
 
 ## Unveröffentlicht

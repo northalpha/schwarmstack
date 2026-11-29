@@ -1,6 +1,6 @@
-# Installer-Test für das Self-Hosting (ADR 0011, Ticket #105): baut das Image, führt
-# deploy/self-hosting/setup.sh --lokal ohne Rückfragen aus und prüft /healthz, Bucket, CORS und den
-# zweiten Lauf (scripts/installer-test.sh). Aufgerufen von ci.yml und von release.yml (#99),
+# Installer-Test (ADR 0011, #105, #142): baut das Image und prüft beide Wege. Self-Hosting:
+# .env aus der Vorlage ausfüllen und `docker compose up -d` (scripts/self-hosting-test.sh).
+# Demo-Modus: deploy/demo/setup.sh --lokal ohne Rückfragen (scripts/demo-test.sh). Aufgerufen von ci.yml und von release.yml (#99),
 # der damit vor dem Veröffentlichen prüft: Schlägt der Test fehl, gibt es kein Release.
 name: Installer
 
@@ -18,4 +18,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: scripts/installer-test.sh
+      - run: scripts/self-hosting-test.sh
+      - run: scripts/demo-test.sh

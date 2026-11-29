@@ -40,7 +40,7 @@ The participation page is then at <http://localhost:8000/>, the admin at <http:/
 
 ## Running it yourself
 
-A single Compose setup with app, Caddy (TLS) and S3-compatible storage (Garage), set up by a script, is planned (see [ADR 0011](docs/adr/0011-release-und-selbstbetrieb.md), in German). Until then, [`docs/betrieb/deployment.md`](docs/betrieb/deployment.md) describes how the DZVF operators deploy it.
+No script and no GitHub deployment: copy `.env.example` to `.env`, fill in values, keys, passwords and hostnames, then run `docker compose up -d`. Compose starts the app, Caddy (TLS) and the setup step (database, bucket, first operator account); storage is an external S3 service or Garage on the same server. The files live in `deploy/self-hosting/` and are attached as a ZIP to every release, described in [`docs/betrieb/self-hosting.md`](docs/betrieb/self-hosting.md) (in German; see also [ADR 0011](docs/adr/0011-release-und-selbstbetrieb.md)). To just try it, `deploy/demo/setup.sh --lokal` starts everything on `localhost` without a certificate. [`docs/betrieb/deployment.md`](docs/betrieb/deployment.md) describes how the DZVF operators deploy it.
 
 The bundled privacy notice is written for the DZVF project. Anyone running Schwarmstack needs their own notice and is responsible for it. This is not legal advice.
 

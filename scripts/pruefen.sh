@@ -34,7 +34,7 @@ uv run ruff check .
 schritt ruff format --check
 uv run ruff format --check .
 schritt shellcheck
-uv run shellcheck deploy/*.sh deploy/self-hosting/*.sh scripts/*.sh
+uv run shellcheck deploy/*.sh deploy/demo/*.sh scripts/*.sh
 schritt actionlint
 uv run actionlint .github/workflows/*.yml
 schritt zizmor
