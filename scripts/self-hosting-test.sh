@@ -42,10 +42,11 @@ cd "$ordner"
 
 schritt "Die Vorlage allein reicht nicht: Compose nennt, was fehlt"
 cp .env.example .env
-meldung=$(docker compose config --quiet 2>&1 || true)
-for name in DJANGO_SECRET_KEY ADMIN_PATH S3_ACCESS_KEY_ID; do
-  grep -q "$name" <<<"$meldung" || fehler "Die Meldung bei fehlender .env nennt $name nicht: $meldung"
-done
+# Je nach Compose-Version nennt die Meldung einen oder alle fehlenden Werte.
+if meldung=$(docker compose config --quiet 2>&1); then
+  fehler "Compose startet mit der unausgefüllten Vorlage, Pflichtwerte werden nicht geprüft."
+fi
+grep -q "fehlt in der .env" <<<"$meldung" || fehler "Die Meldung nennt keinen fehlenden Wert: $meldung"
 
 schritt ".env aus der Vorlage ausfüllen (Garage, ohne Zertifikat)"
 passwort=$(od -An -tx1 -N12 /dev/urandom | tr -d ' \n')
