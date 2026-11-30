@@ -27,8 +27,9 @@ EXTENSIONS = {".xisf": ".xisf", ".fits": ".fits", ".fit": ".fits", ".fts": ".fit
 log = logging.getLogger(__name__)
 
 MAX_PARTS = 10_000
-# Jeder Teil außer dem letzten ist mindestens so groß (S3 verlangt es). Daraus folgt, wie viele
-# Teile eine angemeldete Größe höchstens braucht, egal welche Teilgröße der Browser wählt.
+# Jeder Teil außer dem letzten ist mindestens so groß (S3 verlangt es). Die Teilgröße rechnet der
+# Server aus der angemeldeten Größe aus (`part_size`), der Uploader bekommt beide Zahlen und
+# rechnet genauso (#166).
 MIN_PART_SIZE = 5 * 1024 * 1024
 _SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
 # Nach dieser Zeit gilt ein nie abgeschlossener Upload als aufgegeben (wie die Lifecycle-Regel).
@@ -231,9 +232,24 @@ def abort_multipart(master: Master) -> None:
         log.info("Multipart-Upload war schon weg: %s", master.public_id)
 
 
+def _ceil_div(a: int, b: int) -> int:
+    return -(-a // b)
+
+
+def part_size(declared_size: int) -> int:
+    """Größe jedes Teils außer dem letzten, wie Uppy sie mit `getChunkSize` wählt (#166)."""
+    return max(_ceil_div(declared_size, MAX_PARTS), MIN_PART_SIZE)
+
+
 def max_part_number(declared_size: int) -> int:
-    """Höchste Teilnummer, die zu einer angemeldeten Größe gehören kann (#135)."""
-    return min(MAX_PARTS, max(1, -(-declared_size // MIN_PART_SIZE)))
+    """Höchste Teilnummer, die zu einer angemeldeten Größe gehört (#135)."""
+    return max(1, _ceil_div(declared_size, part_size(declared_size)))
+
+
+def part_length(declared_size: int, part_number: int) -> int:
+    """Länge genau dieses Teils; der letzte ist der Rest. Sie steht im signierten Link (#166)."""
+    size = part_size(declared_size)
+    return min(size, declared_size - (part_number - 1) * size)
 
 
 def sign(master: Master, *, method, key, upload_id=None, part_number=None) -> str:
@@ -255,8 +271,9 @@ def sign(master: Master, *, method, key, upload_id=None, part_number=None) -> st
             or not 1 <= part_number <= max_part_number(master.declared_size)
         ):
             raise UploadError("Ungültige Teilnummer.")
+        content_length = part_length(master.declared_size, part_number)
     elif method in {"GET", "POST", "DELETE"}:
-        part_number = None
+        part_number = content_length = None
     else:
         raise UploadError("Anfrage wird nicht signiert.")
 
@@ -264,7 +281,7 @@ def sign(master: Master, *, method, key, upload_id=None, part_number=None) -> st
     master.last_activity_at = timezone.now()
     master.save(update_fields=["upload_id", "last_activity_at"])
     return get_storage().presign(
-        S3Request(method, key, upload_id, part_number, max_size=master.declared_size)
+        S3Request(method, key, upload_id, part_number, content_length=content_length)
     )
 
 

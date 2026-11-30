@@ -319,39 +319,62 @@ def test_s3_adapter_verweigert_unbekannte_anfragen(moto_endpoint):
         storage.presign(S3Request("PUT", key(), "u"))  # Teil ohne Nummer
 
 
-# -- Teilgröße ist durch die angemeldete Größe begrenzt (#135) --------------------------------
+# -- Die Länge jedes Teils steht im signierten Link (#166) --------------------------------------
 
 
 @pytest.fixture
-def lokal(tmp_path, client, settings):
-    settings.STORAGE_LOCAL_DIR = tmp_path
-    storage, browser, k = LocalStorage(tmp_path), DjangoBrowser(client), key()
-    return storage, browser, k, create(storage, browser, k)
+def pruefende(backend):
+    """Adapter, die die signierte Länge durchsetzen; moto prüft keine Signaturen."""
+    if backend[0] == "moto":
+        pytest.skip("moto prüft keine Signaturen")
+    return backend
 
 
-def test_lokal_teil_ueber_angemeldete_groesse_wird_abgelehnt(lokal):
-    storage, browser, k, upload_id = lokal
-    url = storage.presign(S3Request("PUT", k, upload_id, 1, max_size=10))
-    assert browser.send("PUT", url, b"x" * 11).status == 400
-    assert storage.list_parts(k, upload_id) == []
+def part_link(storage, k, upload_id, number, length):
+    return storage.presign(S3Request("PUT", k, upload_id, number, content_length=length))
 
 
-def test_lokal_teile_zusammen_nicht_ueber_angemeldete_groesse(lokal):
-    storage, browser, k, upload_id = lokal
-    first = storage.presign(S3Request("PUT", k, upload_id, 1, max_size=10))
-    second = storage.presign(S3Request("PUT", k, upload_id, 2, max_size=10))
-    assert browser.send("PUT", first, b"x" * 6).status == 200
-    assert browser.send("PUT", second, b"x" * 5).status == 400
-    assert browser.send("PUT", second, b"x" * 4).status == 200
-    assert [n for n, _, _ in storage.list_parts(k, upload_id)] == [1, 2]
+def listed_parts(storage, browser, k, upload_id):
+    reply = browser.send("GET", storage.presign(S3Request("GET", k, upload_id)))
+    assert reply.status == 200, reply.text
+    return [int(n) for n in re.findall(r"<PartNumber>(\d+)</PartNumber>", reply.text)]
 
 
-def test_lokal_teil_ersetzen_zaehlt_nur_einmal(lokal):
-    storage, browser, k, upload_id = lokal
-    url = storage.presign(S3Request("PUT", k, upload_id, 1, max_size=10))
-    assert browser.send("PUT", url, b"x" * 10).status == 200
-    assert browser.send("PUT", url, b"y" * 10).status == 200  # Wiederholung desselben Teils
-    assert storage.list_parts(k, upload_id)[0][2] == 10
+@pytest.mark.parametrize("abweichung", [1, -1], ids=["laenger", "kuerzer"])
+def test_teil_mit_anderer_laenge_als_signiert_wird_abgelehnt(pruefende, abweichung):
+    _, storage, browser = pruefende
+    k = key()
+    upload_id = create(storage, browser, k)
+    url = part_link(storage, k, upload_id, 1, len(LAST))
+    reply = browser.send("PUT", url, (LAST + b"x")[: len(LAST) + abweichung])
+    assert 400 <= reply.status < 500
+    assert listed_parts(storage, browser, k, upload_id) == []
+
+
+def test_teil_mit_signierter_laenge_geht_ueberall_durch(backend):
+    _, storage, browser = backend
+    k = key()
+    upload_id = create(storage, browser, k)
+    url = part_link(storage, k, upload_id, 1, len(LAST))
+    assert browser.send("PUT", url, LAST).status == 200
+    assert browser.send("PUT", url, LAST).status == 200  # Wiederholung mit demselben Link
+    assert listed_parts(storage, browser, k, upload_id) == [1]
+
+
+def test_mehrteiliger_upload_mit_signierten_laengen(backend):
+    """Wie Uppy: volle Teile und ein kürzerer letzter, jeder mit seiner Länge im Link."""
+    _, storage, browser = backend
+    k = key()
+    upload_id = create(storage, browser, k)
+    first = browser.send("PUT", part_link(storage, k, upload_id, 1, len(FIRST)), FIRST)
+    last = browser.send("PUT", part_link(storage, k, upload_id, 2, len(LAST)), LAST)
+    assert first.status == last.status == 200
+    etags = [
+        {n.lower(): v for n, v in reply.headers.items()}["etag"].strip('"')
+        for reply in (first, last)
+    ]
+    assert complete(storage, browser, k, upload_id, list(enumerate(etags, 1))).status == 200
+    assert storage.size(k) == len(FIRST) + len(LAST)
 
 
 def test_lokal_upload_part_begrenzt_den_datenstrom(tmp_path):
@@ -360,15 +383,6 @@ def test_lokal_upload_part_begrenzt_den_datenstrom(tmp_path):
     upload_id = storage.create_multipart(k)
     stream = io.BytesIO(b"x" * (3 * MB))
     with pytest.raises(StorageError):
-        storage.upload_part(k, upload_id, 1, stream, max_size=10)
-    assert stream.tell() == 11  # nur ein Byte über die Grenze gelesen
+        storage.upload_part(k, upload_id, 1, stream, content_length=10)
+    assert stream.tell() == 11  # nur ein Byte über die Länge gelesen
     assert storage.list_parts(k, upload_id) == []
-
-
-def test_max_size_im_link_stoert_keinen_adapter(backend):
-    """S3 ignoriert die angemeldete Größe im Link; ein passender Teil geht überall durch."""
-    _, storage, browser = backend
-    k = key()
-    upload_id = create(storage, browser, k)
-    url = storage.presign(S3Request("PUT", k, upload_id, 1, max_size=len(LAST)))
-    assert browser.send("PUT", url, LAST).status == 200

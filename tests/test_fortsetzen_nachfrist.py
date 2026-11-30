@@ -7,7 +7,7 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 from files import fits
-from uploads_helper import complete, create, finish, send_parts, sign, start, upload
+from uploads_helper import PART_SIZE, complete, create, finish, send_parts, sign, start, upload
 
 from submissions import services
 from submissions.models import Master, Submission
@@ -32,13 +32,13 @@ def page(client, reference):
     return client.get(f"/submission/{reference}/").content.decode()
 
 
-def interrupted(client, reference, data, parts_sent=1, part_size=1024):
+def interrupted(client, reference, data, parts_sent=1):
     """Startet einen Upload und bricht nach einigen Teilen ab, wie ein geschlossener Browser."""
     body = start(client, reference, size=len(data), filename="m101_L.fits").json()
     upload_id = create(client, body["url"])
     send_parts(
         client, reference, body["masterId"], body["key"], upload_id,
-        data[: parts_sent * part_size], part_size,
+        data[: parts_sent * PART_SIZE],
     )  # fmt: skip
     return body, upload_id
 
@@ -75,10 +75,8 @@ def test_fortsetzen_ueber_die_liste_der_teile(client, reference, storage_dir):
         (int(n), e.replace("&quot;", ""))
         for n, e in re.findall(r"<PartNumber>(\d+)</PartNumber><ETag>(.*?)</ETag>", listed)
     ]
-    rest = data[3 * 1024 :]
-    later = send_parts(
-        client, reference, body["masterId"], body["key"], upload_id, rest, 1024, first=4
-    )
+    rest = data[3 * PART_SIZE :]
+    later = send_parts(client, reference, body["masterId"], body["key"], upload_id, rest, first=4)
     complete(client, reference, body["masterId"], body["key"], upload_id, earlier + later)
     response = finish(client, reference, body["masterId"], hashlib.sha256(data).hexdigest())
     assert response.json()["state"] == "accepted"
@@ -115,7 +113,7 @@ def test_in_der_nachfrist_darf_ein_begonnener_upload_fertig_werden(client, refer
     data = fits(width=100, height=100)
     body, upload_id = interrupted(client, reference, data, parts_sent=0)
     ended(campaign, timedelta(hours=5))  # in der Nachfrist
-    parts = send_parts(client, reference, body["masterId"], body["key"], upload_id, data, 1024)
+    parts = send_parts(client, reference, body["masterId"], body["key"], upload_id, data)
     complete(client, reference, body["masterId"], body["key"], upload_id, parts)
     response = finish(client, reference, body["masterId"], hashlib.sha256(data).hexdigest())
     assert response.json()["state"] == "accepted"

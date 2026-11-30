@@ -4,7 +4,7 @@ import hashlib
 
 import pytest
 from files import fits, xisf
-from uploads_helper import complete, create, finish, send_parts, sign, start, upload
+from uploads_helper import PART_SIZE, complete, create, finish, send_parts, sign, start, upload
 
 from submissions.models import Master
 
@@ -43,7 +43,7 @@ GUELTIG = [
 def test_gueltige_master_werden_angenommen(
     client, reference, storage_dir, name, channel, filename, data
 ):
-    response = upload(client, reference, data, channel=channel, filename=filename, part_size=4096)
+    response = upload(client, reference, data, channel=channel, filename=filename)
     assert response.json()["state"] == "accepted", response.json()
     assert Master.objects.get().state == Master.State.ACCEPTED
     assert len(objects(storage_dir)) == 2  # Master und Begleitdatei
@@ -89,7 +89,7 @@ ABGELEHNT = [
 def test_ungueltige_master_werden_abgelehnt_und_geloescht(
     client, reference, storage_dir, name, channel, filename, data, reason, category
 ):
-    response = upload(client, reference, data, channel=channel, filename=filename, part_size=4096)
+    response = upload(client, reference, data, channel=channel, filename=filename)
     body = response.json()
     assert response.status_code == 200
     assert body["state"] == "rejected"
@@ -106,7 +106,9 @@ def test_groesse_weicht_von_der_angemeldeten_ab(client, reference, storage_dir):
     data = fits()
     body = start(client, reference, size=len(data) + 1).json()
     upload_id = create(client, body["url"])
-    parts = send_parts(client, reference, body["masterId"], body["key"], upload_id, data, 4096)
+    # Jeder Teil hat die signierte Länge (#166); abweichen kann die Größe nur, wenn Teile fehlen.
+    whole = len(data) // PART_SIZE * PART_SIZE
+    parts = send_parts(client, reference, body["masterId"], body["key"], upload_id, data[:whole])
     complete(client, reference, body["masterId"], body["key"], upload_id, parts)
     response = finish(client, reference, body["masterId"], hashlib.sha256(data).hexdigest()).json()
     assert response["state"] == "rejected"
@@ -116,7 +118,7 @@ def test_groesse_weicht_von_der_angemeldeten_ab(client, reference, storage_dir):
 
 
 def test_grund_steht_auf_der_submission_seite(client, reference):
-    upload(client, reference, fits(bitpix=16), filename="m101_16bit.fits", part_size=4096)
+    upload(client, reference, fits(bitpix=16), filename="m101_16bit.fits")
     content = client.get(f"/submission/{reference}/").content.decode()
     assert "m101_16bit.fits" in content
     assert "abgelehnt" in content
@@ -127,7 +129,7 @@ def test_abgelehnter_master_kann_nicht_mehr_signiert_werden(client, reference):
     data = fits(bitpix=16)
     body = start(client, reference, size=len(data)).json()
     upload_id = create(client, body["url"])
-    parts = send_parts(client, reference, body["masterId"], body["key"], upload_id, data, 4096)
+    parts = send_parts(client, reference, body["masterId"], body["key"], upload_id, data)
     complete(client, reference, body["masterId"], body["key"], upload_id, parts)
     finish(client, reference, body["masterId"])
     response = sign(
@@ -140,7 +142,7 @@ def test_erneute_fertig_meldung_aendert_nichts(client, reference):
     data = fits(bitpix=16)
     body = start(client, reference, size=len(data)).json()
     upload_id = create(client, body["url"])
-    parts = send_parts(client, reference, body["masterId"], body["key"], upload_id, data, 4096)
+    parts = send_parts(client, reference, body["masterId"], body["key"], upload_id, data)
     complete(client, reference, body["masterId"], body["key"], upload_id, parts)
     first = finish(client, reference, body["masterId"]).json()
     second = finish(client, reference, body["masterId"]).json()

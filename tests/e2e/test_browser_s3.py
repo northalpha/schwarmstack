@@ -18,6 +18,8 @@ from submissions.models import Campaign, Master
 
 pytestmark = [
     pytest.mark.e2e,
+    # Uppy teilt nie kleiner als 5 MiB; der Server muss dieselben Längen signieren (#166).
+    pytest.mark.usefixtures("echte_teilgroesse"),
     pytest.mark.skipif(not garage_available(), reason="Garage nicht gestartet"),
 ]
 
@@ -69,7 +71,7 @@ def csp_violations(page):
 
 
 def test_master_geht_direkt_in_s3(live_server, campaign, s3_settings, browser, tmp_path):
-    data = fits(width=2000, height=1500)  # 12 MB, also zwei Teile à 8 MB
+    data = fits(width=2000, height=1500)  # 12 MB: zwei Teile à 5 MiB und der Rest
     path = tmp_path / "m101_L.fits"
     path.write_bytes(data)
 

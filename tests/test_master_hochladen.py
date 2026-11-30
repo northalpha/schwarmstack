@@ -4,7 +4,7 @@ import json
 
 import pytest
 from django.test import Client
-from uploads_helper import create, finish, send_parts, sign, start, upload
+from uploads_helper import PART_SIZE, create, finish, send_parts, sign, start, upload
 
 from submissions import uploads
 from submissions.models import Master, Submission
@@ -41,7 +41,7 @@ def test_master_hochladen_und_annehmen(client, reference, storage_dir):
 
 
 def test_datei_kommt_byte_genau_an_bei_vielen_teilen(client, reference, storage_dir):
-    upload(client, reference, DATA, part_size=500)
+    upload(client, reference, DATA)  # sechs Teile
     assert stored(storage_dir, Master.objects.get().key) == DATA
 
 
@@ -140,7 +140,7 @@ def test_signieren_nur_fuer_den_eigenen_schluessel(client, reference):
 def test_signieren_nur_fuer_die_eigene_upload_id(client, reference):
     body = start(client, reference, size=len(DATA)).json()
     upload_id = create(client, body["url"])
-    send_parts(client, reference, body["masterId"], body["key"], upload_id, DATA[:8])
+    send_parts(client, reference, body["masterId"], body["key"], upload_id, DATA[:PART_SIZE])
     response = sign(
         client, reference, body["masterId"],
         method="PUT", key=body["key"], uploadId="fremd", partNumber=2,
@@ -205,6 +205,61 @@ def test_hoechste_teilnummer_folgt_aus_der_angemeldeten_groesse(
     assert uploads.max_part_number(groesse) == hoechste
 
 
+@pytest.mark.parametrize(
+    ("groesse", "teil"),
+    [
+        (1, 5 * 1024**2),
+        (5 * 1024**2 * 10_000, 5 * 1024**2),  # bis hierher immer 5 MiB
+        (100 * 1024**3, -(-100 * 1024**3 // 10_000)),  # darüber: höchstens 10 000 Teile
+    ],
+)
+def test_teilgroesse_folgt_aus_der_angemeldeten_groesse(echte_teilgroesse, groesse, teil):
+    """Dieselbe Rechnung wie Uppy (`getChunkSize` in upload.js), #166."""
+    assert uploads.part_size(groesse) == teil
+
+
+@pytest.mark.parametrize(
+    ("groesse", "nummer", "laenge"),
+    [
+        (1, 1, 1),
+        (5 * 1024**2, 1, 5 * 1024**2),
+        (5 * 1024**2 + 1, 1, 5 * 1024**2),
+        (5 * 1024**2 + 1, 2, 1),  # der letzte Teil ist der Rest
+        (12 * 1024**2, 3, 2 * 1024**2),
+    ],
+)
+def test_laenge_jedes_teils(echte_teilgroesse, groesse, nummer, laenge):
+    assert uploads.part_length(groesse, nummer) == laenge
+
+
+def test_teil_mit_falscher_laenge_wird_abgelehnt(client, reference):
+    """Die Länge steht im signierten Link; der Speicher lehnt jede andere ab (#166)."""
+    body = start(client, reference, size=len(DATA)).json()
+    upload_id = create(client, body["url"])
+    teil = uploads.part_size(len(DATA))
+    letzter = -(-len(DATA) // teil)
+
+    def put(number, length):
+        url = sign(
+            client, reference, body["masterId"],
+            method="PUT", key=body["key"], uploadId=upload_id, partNumber=number,
+        ).json()["url"]  # fmt: skip
+        return client.put(url, b"x" * length, content_type="application/octet-stream").status_code
+
+    assert put(1, teil + 1) == 400
+    assert put(1, teil - 1) == 400
+    assert put(1, teil) == 200
+    rest = len(DATA) - (letzter - 1) * teil
+    assert put(letzter, rest + 1) == 400
+    assert put(letzter, rest) == 200
+
+
+def test_uploader_bekommt_die_teilgroesse_vom_server(client, reference):
+    content = client.get(f"/submission/{reference}/").content.decode()
+    assert f'data-min-part-size="{uploads.MIN_PART_SIZE}"' in content
+    assert f'data-max-parts="{uploads.MAX_PARTS}"' in content
+
+
 def test_teilnummer_ueber_der_angemeldeten_groesse_wird_nicht_signiert(
     client, reference, campaign, echte_teilgroesse
 ):
@@ -249,7 +304,7 @@ def test_link_passt_nur_zur_signierten_methode(client, reference):
 def test_teile_auflisten(client, reference):
     body = start(client, reference, size=len(DATA)).json()
     upload_id = create(client, body["url"])
-    send_parts(client, reference, body["masterId"], body["key"], upload_id, DATA[:16], 8)
+    send_parts(client, reference, body["masterId"], body["key"], upload_id, DATA[: 2 * PART_SIZE])
     url = sign(
         client, reference, body["masterId"], method="GET", key=body["key"], uploadId=upload_id
     ).json()["url"]
@@ -268,7 +323,7 @@ def test_fertig_ohne_abgeschlossenen_upload(client, reference):
 def test_complete_mit_falschem_etag_schlaegt_fehl(client, reference):
     body = start(client, reference, size=len(DATA)).json()
     upload_id = create(client, body["url"])
-    send_parts(client, reference, body["masterId"], body["key"], upload_id, DATA[:8])
+    send_parts(client, reference, body["masterId"], body["key"], upload_id, DATA[:PART_SIZE])
     url = sign(
         client, reference, body["masterId"], method="POST", key=body["key"], uploadId=upload_id
     ).json()["url"]
@@ -306,9 +361,11 @@ def test_endpunkte_verlangen_csrf(reference, campaign, valid_form, storage_dir):
     assert start(client, ref, size=10).status_code == 403
 
 
-def test_grosse_teile_gehen_nicht_ueber_den_arbeitsspeicher(client, reference, storage_dir):
+def test_grosse_teile_gehen_nicht_ueber_den_arbeitsspeicher(
+    client, reference, storage_dir, echte_teilgroesse
+):
     """Teile über Djangos Grenze für Request-Bodies (2,5 MB) werden als Datenstrom geschrieben."""
     data = fits(width=1024, height=768)  # 3 MB
-    response = upload(client, reference, data, part_size=len(data))
+    response = upload(client, reference, data)  # ein Teil, kleiner als 5 MiB
     assert response.json()["state"] == "accepted"
     assert stored(storage_dir, Master.objects.get().key) == data

@@ -121,9 +121,15 @@
     const pending = new Map(); // vorläufiger Schlüssel -> Datei-ID
     const masters = new Map(); // Objekt-Schlüssel -> Master-ID
 
+    // Teilgröße wie der Server (`uploads.part_size`): Er schreibt die Länge jedes Teils in den
+    // signierten Link, S3 lehnt jede andere ab (#166). Nicht Uppys Default, der sich ändern kann.
+    const minPartSize = Number(root.dataset.minPartSize);
+    const maxParts = Number(root.dataset.maxParts);
+
     uppy.use(Uppy.AwsS3, {
       shouldUseMultipart: true,
       limit: 2,
+      getChunkSize: (file) => Math.max(Math.ceil(file.size / maxParts), minPartSize),
       generateObjectKey(file) {
         const key = `neu-${file.id}`;
         pending.set(key, file.id);

@@ -70,6 +70,9 @@ class S3Storage:
             params["UploadId"] = request.upload_id
         if request.part_number is not None:
             params["PartNumber"] = request.part_number
+            if request.content_length is not None:
+                # Landet in X-Amz-SignedHeaders: S3 lehnt einen Teil anderer Länge ab (#166).
+                params["ContentLength"] = request.content_length
         return self.client.generate_presigned_url(
             operation, Params=params, ExpiresIn=self.link_seconds
         )
