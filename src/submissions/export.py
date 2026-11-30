@@ -111,13 +111,10 @@ def manifest(campaign: Campaign, *, links: bool = False) -> dict:
             )
             continue
         consents = list(submission.consents.all())
-        publishes = any(
-            c.kind == Consent.Kind.PUBLISH_CREDIT and c.revoked_at is None for c in consents
-        )
         entries.append(
             {
                 "reference": submission.reference,
-                "credit_name": (submission.credit_name or None) if publishes else None,
+                "credit_name": submission.credit_name or None,
                 "setup_description": submission.setup_description,
                 "created_at": _time(submission.created_at),
                 "amended_at": _time(submission.amended_at),

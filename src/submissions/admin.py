@@ -469,9 +469,24 @@ class SubmissionAdmin(admin.ModelAdmin):
     def save_model(self, request, obj, form, change):
         if change and form.changed_data and not window.allowed(window.Action.OPERATOR_CORRECT):
             raise PermissionDenied(window.refusal(window.Action.OPERATOR_CORRECT))
-        super().save_model(request, obj, form, change)
         if change and form.changed_data:
-            services.details_changed(obj)
+            # Gespeichert wird über das Fachverhalten; `credit_name` fehlt im Formular, wenn die
+            # Submission keine gültige Einwilligung zur Namensnennung hat.
+            services.update_details(
+                obj,
+                actor=services.Operator(request.user),
+                setup_description=obj.setup_description,
+                credit_name=obj.credit_name if "credit_name" in form.fields else None,
+            )
+            request.details_logged = True
+
+    def log_change(self, request, obj, message):
+        """Das Protokoll zu den Angaben schreibt `services.update_details` selbst; Django
+        soll es nicht noch einmal anlegen. Andere Einträge (Download, Löschung) bleiben."""
+        if getattr(request, "details_logged", False) and obj.pk:
+            request.details_logged = False
+            return
+        super().log_change(request, obj, message)
 
     def has_add_permission(self, request):
         return False
@@ -482,7 +497,7 @@ class SubmissionAdmin(admin.ModelAdmin):
     def get_fields(self, request, obj=None):
         if obj is not None and not obj.publishes_credit:
             # Ohne Einwilligung zur Namensnennung kein Name, auch nicht nachträglich
-            # (services.details_changed): statt des Feldes nur „anonym“ (Ticket #33).
+            # (services.update_details): statt des Feldes nur „anonym“ (Ticket #33).
             return ["credit_display" if f == "credit_name" else f for f in self.fields]
         return self.fields
 

@@ -200,16 +200,10 @@ def _delete_master(master: Master) -> None:
             storage.put_json(duplicate.sidecar_key, sidecar(duplicate))
 
 
-def details_changed(submission: Submission) -> None:
-    """Nach einer Änderung von Namensnennung oder Setup (im Admin oder durch einen Widerruf) die
-    Begleitdateien neu schreiben, damit die Zuordnung ohne Datenbank stimmt (ADR 0006).
-
-    Ohne gültige Einwilligung zur Namensnennung bleibt die Submission anonym: Eine nachträglich
-    eingetragene Namensnennung wird verworfen.
-    """
-    if submission.credit_name and not submission.publishes_credit:
-        submission.credit_name = ""
-        submission.save(update_fields=["credit_name"])
+def _write_sidecars(submission: Submission) -> None:
+    """Begleitdateien aller angenommenen Master neu schreiben, damit die Zuordnung ohne Datenbank
+    stimmt (ADR 0006). Die Begleitdatei vertraut `credit_name`: Den Namen gibt es nur mit gültiger
+    Einwilligung, dafür sorgen die Schreibwege (`update_details`, `grant_credit`, `revoke`)."""
     storage = get_storage()
     for master in submission.masters.filter(state=Master.State.ACCEPTED):
         storage.put_json(master.sidecar_key, sidecar(master))
@@ -230,27 +224,55 @@ def _amendment(submission: Submission, what: str) -> None:
     )
 
 
-def change_details(submission: Submission, *, setup_description, credit_name=None) -> bool:
-    """Angaben ändern durch Teilnehmende: Setup und Namensnennung speichern, die Begleitdateien
-    neu schreiben und im Protokoll vermerken.
+def update_details(
+    submission: Submission,
+    *,
+    actor: Actor,
+    setup_description,
+    credit_name=None,
+    revoke_credit: bool = False,
+) -> bool:
+    """Angaben ändern: Setup und Namensnennung speichern, die Begleitdateien neu schreiben und
+    im Protokoll vermerken. Der einzige Schreibweg für diese Angaben (Issue #152).
 
-    Ohne gültige Einwilligung zur Namensnennung bleibt die Namensnennung leer. Ohne Änderung
-    wird nichts gespeichert und nichts vermerkt; gibt zurück, ob sich etwas geändert hat.
-    Nur bis zum Ende der Aktion (`NotAllowed`).
+    Die Namensnennung gibt es nur mit gültiger Einwilligung: Ohne sie wird `credit_name`
+    verworfen. Mit `revoke_credit` wird die Einwilligung widerrufen, die Namensnennung gelöscht
+    und ein dabei übergebener Name nicht gespeichert. Alles Datenbankseitige geschieht in einer
+    Transaktion, Speicher, Nachtrag und Protokoll danach. Ohne Änderung wird nichts gespeichert
+    und nichts vermerkt; gibt zurück, ob sich etwas geändert hat. Teilnehmende nur bis zum Ende
+    der Aktion, Betreiber bis zum endgültigen Export (`NotAllowed`).
+
+    `submission` zeigt danach die gespeicherten Werte.
     """
-    window.require(Action.PARTICIPANT_CHANGE, submission=submission)
-    changed = []
-    if setup_description != submission.setup_description:
-        submission.setup_description = setup_description
-        changed.append("setup_description")
-    if credit_name is not None and credit_name != submission.credit_name:
-        submission.credit_name = credit_name
-        changed.append("credit_name")
-    if changed:
-        submission.save(update_fields=changed)
-        details_changed(submission)
-        log(PARTICIPANT, submission, "Angaben geändert")
-    return bool(changed)
+    _require_change(actor, submission)
+    with transaction.atomic():
+        current = Submission.objects.select_for_update().get(pk=submission.pk)
+        consent = consent_revocable_by_participant(current)
+        changed = []
+        if setup_description != current.setup_description:
+            current.setup_description = setup_description
+            changed.append("setup_description")
+        if revoke_credit and consent is not None:
+            consent.revoked_at = timezone.now()
+            consent.save(update_fields=["revoked_at"])
+            credit_name = ""
+        elif consent is None:
+            credit_name = ""  # ohne Einwilligung bleibt die Submission anonym
+        if credit_name is not None and credit_name != current.credit_name:
+            current.credit_name = credit_name
+            changed.append("credit_name")
+        if changed:
+            current.save(update_fields=changed)
+    submission.setup_description = current.setup_description
+    submission.credit_name = current.credit_name
+    revoked = revoke_credit and consent is not None
+    if not changed and not revoked:
+        return False
+    _write_sidecars(current)
+    if revoked:
+        _credit_revoked(consent, actor)
+    log(actor, current, "Angaben geändert")
+    return True
 
 
 # -- Equipment-Foto (Ticket #82, ADR 0005) --------------------------------------
@@ -440,17 +462,29 @@ def revoke(consent: Consent, *, actor: Actor) -> bool:
         # wiederholen, statt ein Foto ohne Einwilligung stehen zu lassen.
         _remove_photo(consent.submission)
     now = timezone.now()
-    # In einem Schritt, damit ein gleichzeitiger Widerruf oder eine Löschung nicht dazwischenkommt.
-    if not Consent.objects.filter(pk=consent.pk, revoked_at__isnull=True).update(revoked_at=now):
-        return False
-    consent.revoked_at = now
+    with transaction.atomic():
+        # In einem Schritt, damit ein gleichzeitiger Widerruf oder eine Löschung nicht
+        # dazwischenkommt.
+        if not Consent.objects.filter(pk=consent.pk, revoked_at__isnull=True).update(
+            revoked_at=now
+        ):
+            return False
+        consent.revoked_at = now
+        if consent.kind == Consent.Kind.PUBLISH_CREDIT:
+            # Ohne gültige Einwilligung gibt es keine Namensnennung.
+            Submission.objects.filter(pk=consent.submission_id).update(credit_name="")
+            consent.submission.credit_name = ""
     if consent.kind == Consent.Kind.PUBLISH_CREDIT:
-        # Ohne gültige Einwilligung wird die Namensnennung dabei verworfen.
-        details_changed(consent.submission)
+        _write_sidecars(consent.submission)
+    _credit_revoked(consent, actor)
+    return True
+
+
+def _credit_revoked(consent: Consent, actor: Actor) -> None:
+    """Nach einem vermerkten Widerruf: Nachtrag melden und ins Protokoll schreiben."""
     name = consent.get_kind_display()
     _amendment(consent.submission, f"Widerruf der Einwilligung „{name}“")
     log(actor, consent.submission, f"Widerruf vermerkt: {name}")
-    return True
 
 
 def consent_revocable_by_participant(submission: Submission) -> Consent | None:
@@ -502,7 +536,7 @@ def grant_credit(submission: Submission, credit_name: str) -> Consent | None:
             submission.save(update_fields=["credit_name"])
     except IntegrityError:  # gleichzeitig erlaubt: je Zweck gilt höchstens eine gültige
         return None
-    details_changed(submission)
+    _write_sidecars(submission)
     log(PARTICIPANT, submission, "Namensnennung erlaubt")
     return consent
 

@@ -36,7 +36,7 @@ def test_teilnehmende_aendern_nach_dem_ende_der_aktion_nichts(participant, campa
     master = participant.upload(fits())
     end_action(campaign)
     with pytest.raises(window.NotAllowed):
-        services.change_details(participant.submission, setup_description="neu")
+        services.update_details(participant.submission, actor=PARTICIPANT, setup_description="neu")
     with pytest.raises(window.NotAllowed):
         services.delete_master(master, actor=PARTICIPANT)
     with pytest.raises(window.NotAllowed):
