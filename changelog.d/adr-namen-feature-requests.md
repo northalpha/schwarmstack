@@ -1,1 +1,1 @@
-- ADR 0015 (Vorschlag): Namen für Feature Requests. Branches und PR-Titel sollen künftig Issue-Nummer oder Inhalt nennen statt Zufallswörter. Warum: Branchlisten und Merge-Commits sind sonst nicht lesbar.
+- Namen für Feature Requests (ADR 0015): Branches heißen `<issue>-<kurz>`, PR-Titel beschreiben das Feature statt Zufallswörter zu tragen. Warum: Branchlisten und Merge-Commits sind sonst nicht lesbar.
