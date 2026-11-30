@@ -84,7 +84,7 @@ Wichtig für jeden Betreiber: Der mitgelieferte Datenschutzhinweis ist auf die D
 
 ## Wie es gebaut ist
 
-- **Stack:** Django 5.2 (LTS) mit gunicorn und WhiteNoise, SQLite, Objektspeicher über die S3-Schnittstelle (`boto3`), Caddy als Proxy, im Browser Uppy für den Multipart-Upload.
+- **Stack:** Django 6.1 mit gunicorn und WhiteNoise, SQLite, Objektspeicher über die S3-Schnittstelle (`boto3`), Caddy als Proxy, im Browser Uppy für den Multipart-Upload.
 - **Dateien bleiben unverändert:** Die Master werden nie entpackt oder umgeschrieben, die Prüfung liest nur den Dateikopf ([ADR 0003](docs/adr/0003-dateien-unveraendert-ohne-packen.md)). Der Browser lädt direkt in den Speicher hoch, nicht über den App-Server ([ADR 0005](docs/adr/0005-direkter-upload-in-den-s3-speicher.md)).
 - **Wegweiser:** [`GLOSSARY.md`](GLOSSARY.md) erklärt die Begriffe (Aktion, Submission, Master, Kanal, Export …), [`docs/adr/`](docs/adr/) hält schwer umkehrbare Entscheidungen fest, [`docs/betrieb/`](docs/betrieb/) beschreibt den Betrieb, [`CODING_STANDARDS.md`](CODING_STANDARDS.md) das, was das Review beurteilt, [`changelog.d/`](changelog.d/README.md) die Änderungen bis zum nächsten Release.
 - **Prüfen wie in der CI:** `scripts/pruefen.sh` startet Garage (S3) und lässt Lint, Migrationen und alle Tests laufen, auch den E2E-Test im Browser. `scripts/pruefen.sh --schnell` geht ohne Garage. Einzelne Tests: `uv run pytest` im Wurzelverzeichnis, siehe [`docs/betrieb/s3-speicher.md`](docs/betrieb/s3-speicher.md).

@@ -310,7 +310,11 @@ def test_zugangsdaten_landen_nicht_im_log_der_betriebsmeldung(settings, caplog, 
     from schwarmstack import notices
 
     settings.OPERATOR_EMAILS = ["betrieb@example.org"]
-    settings.EMAIL_HOST_PASSWORD = "geheimes-smtp-passwort"  # noqa: S105
+    settings.MAILERS = {
+        "default": {
+            "OPTIONS": {"host": "smtp.example.org", "password": "geheimes-smtp-passwort"},
+        },
+    }
     with (
         mock.patch("schwarmstack.notices.send_mail", side_effect=smtplib.SMTPException("kaputt")),
         caplog.at_level("DEBUG"),
