@@ -180,3 +180,36 @@ def test_einrichten_ohne_public_origin_nennt_die_variable(s3_umgebung, monkeypat
     monkeypatch.delenv("PUBLIC_ORIGIN")
     with pytest.raises(CommandError, match="PUBLIC_ORIGIN"):
         call_command("einrichten")
+
+
+@pytest.mark.parametrize(
+    ("name", "wert"),
+    [
+        ("DJANGO_SECRET_KEY", "demo-django-secret-key-nicht-fuer-den-echten-betrieb"),
+        ("S3_SECRET_ACCESS_KEY", "deadbeef" * 8),
+        ("ADMIN_PASSWORD", "demo-passwort"),
+    ],
+)
+def test_einrichten_lehnt_demo_werte_der_vorlage_ab(name, wert, monkeypatch):
+    monkeypatch.setenv(name, wert)
+    with pytest.raises(CommandError, match=name):
+        call_command("einrichten")
+
+
+def test_vorlage_enthaelt_nur_demo_geheimnisse():
+    """Jedes Geheimnis der .env.example ist ein Demo-Wert, den `einrichten` ablehnt."""
+    from pathlib import Path
+
+    from schwarmstack.management.commands.einrichten import GEHEIMNISSE, demo_werte
+
+    vorlage = Path(__file__).resolve().parent.parent / "deploy/self-hosting/.env.example"
+    werte = {}
+    for zeile in vorlage.read_text().splitlines():
+        name, _, wert = zeile.lstrip("#").partition("=")
+        if name in GEHEIMNISSE and wert:
+            werte[name] = wert
+    assert set(werte) == set(GEHEIMNISSE)
+    with pytest.MonkeyPatch.context() as mp:
+        for name, wert in werte.items():
+            mp.setenv(name, wert)
+        assert set(demo_werte()) == set(GEHEIMNISSE)

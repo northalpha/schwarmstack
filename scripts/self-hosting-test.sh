@@ -40,15 +40,23 @@ aufraeumen() {
 trap aufraeumen EXIT
 cd "$ordner"
 
-schritt "Die Vorlage allein reicht nicht: Compose nennt, was fehlt"
-cp .env.example .env
+schritt "Ohne Geheimnisse nennt Compose, was fehlt"
+grep -vE '^(DJANGO_SECRET_KEY|ADMIN_PATH)=' .env.example >.env
 # Je nach Compose-Version nennt die Meldung einen oder alle fehlenden Werte.
 if meldung=$(docker compose config --quiet 2>&1); then
-  fehler "Compose startet mit der unausgefüllten Vorlage, Pflichtwerte werden nicht geprüft."
+  fehler "Compose startet ohne Geheimnisse, Pflichtwerte werden nicht geprüft."
 fi
 grep -q "fehlt in der .env" <<<"$meldung" || fehler "Die Meldung nennt keinen fehlenden Wert: $meldung"
 
+schritt "Die Demo-Werte der Vorlage lehnt einrichten ab"
+cp .env.example .env
+if meldung=$(IMAGE=$IMAGE IMAGE_TAG=$IMAGE_TAG docker compose run --rm --no-deps -T einrichten </dev/null 2>&1); then
+  fehler "einrichten läuft mit den Demo-Werten der Vorlage."
+fi
+grep -q "Demo-Wert" <<<"$meldung" || fehler "Die Meldung nennt den Demo-Wert nicht: $meldung"
+
 schritt ".env aus der Vorlage ausfüllen (Garage, ohne Zertifikat)"
+cp .env.example .env
 passwort=$(od -An -tx1 -N12 /dev/urandom | tr -d ' \n')
 setze() { # setze NAME WERT: ersetzt die (ggf. auskommentierte) Zeile der Vorlage
   grep -q "^#\{0,1\}$1=" .env || fehler "In .env.example fehlt $1."

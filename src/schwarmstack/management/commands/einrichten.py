@@ -1,6 +1,7 @@
 """Richtet eine Installation ein, bei jedem Start und ohne Wirkung beim zweiten Mal (#142).
 
-Der Compose-Dienst `einrichten` führt das vor dem Start der App aus. Es ersetzt, was `setup.sh`
+Der Compose-Dienst `einrichten` führt das vor dem Start der App aus und bricht ab, solange
+ein Demo-Wert aus der `.env.example` in einem Geheimnis steht. Es ersetzt, was `setup.sh`
 für den Demo-Modus noch von Hand erledigt:
 
 1. Datenbank migrieren.
@@ -22,6 +23,26 @@ from django.core.management.base import BaseCommand, CommandError
 
 from storage.garage import GarageAdmin, GarageError
 
+# Die Vorlage .env.example trägt öffentlich bekannte Demo-Werte; mit ihnen darf nichts starten.
+GEHEIMNISSE = (
+    "DJANGO_SECRET_KEY",
+    "ADMIN_PATH",
+    "ADMIN_PASSWORD",
+    "S3_ACCESS_KEY_ID",
+    "S3_SECRET_ACCESS_KEY",
+    "GARAGE_RPC_SECRET",
+    "GARAGE_ADMIN_TOKEN",
+)
+
+
+def demo_werte() -> list[str]:
+    """Namen der Geheimnisse, in denen noch ein Demo-Wert aus der .env.example steht."""
+    return [
+        name
+        for name in GEHEIMNISSE
+        if (wert := os.environ.get(name, "")).startswith("demo") or "deadbeef" in wert
+    ]
+
 
 class Command(BaseCommand):
     help = "Migriert, richtet Speicher und erstes Betreiber-Konto ein (wiederholbar)."
@@ -36,6 +57,12 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **opts):
+        if demo := demo_werte():
+            raise CommandError(
+                f"In der .env steht noch ein Demo-Wert aus der .env.example: {', '.join(demo)}. "
+                "Jeder Wert braucht für den echten Betrieb ein eigenes Geheimnis "
+                "(Befehle in den Kommentaren der .env.example)."
+            )
         self.stdout.write("Datenbank migrieren")
         call_command("migrate", interactive=False, verbosity=0)
 

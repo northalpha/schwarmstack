@@ -28,7 +28,7 @@ Alternativ der Ordner `deploy/self-hosting/` im Checkout des Release-Tags (`git 
 cp .env.example .env
 ```
 
-Dann die `.env` ausfüllen. Jede Zeile in der Vorlage hat einen Kommentar. Die Zufallswerte erzeugt `openssl rand -hex 32`:
+Dann die `.env` ausfüllen. Jede Zeile in der Vorlage hat einen Kommentar. Die Geheimnisse in der Vorlage sind öffentlich bekannte **Demo-Werte**: Jedes ersetzt man durch einen eigenen Wert, den der Kommentar darüber erzeugt (meist `openssl rand -hex 32`). `einrichten` bricht ab und nennt den Namen, solange noch ein Demo-Wert drinsteht:
 
 | Werte | Bedeutung |
 |---|---|
