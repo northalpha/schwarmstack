@@ -6,6 +6,7 @@ Neue Einträge stehen bis zum Release je Änderung in [`changelog.d/`](changelog
 
 ## 0.4.0
 
+- Image auf Python 3.15 (#169): Das Release-Image baut auf `python:3.15-alpine` statt `3.13-alpine`; `boto3` steht auf 1.44.13 (#170). Warum: Dependabot-Updates; die Testsuite läuft auch unter 3.15 grün, Django 6.1 unterstützt 3.15.
 - Auf Django 6.1 umgestellt (#132): Pin von `>=5.2,<5.3` auf `>=6.1,<6.2`, `uv.lock` aktualisiert. Unter 5.2 gab es keine Deprecation-Warnungen, mit 6.1 ist nur der Versand umgezogen: SMTP steht jetzt in `MAILERS` statt in `EMAIL_*` (die Umgebungsvariablen `EMAIL_HOST` usw. bleiben gleich). Warum: 5.2 ist die LTS-Linie, aber Sicherheitsfixes sollen nicht an einem Major-Pin hängen; Dependabot hatte den Sprung in #129 vorgeschlagen.
 - Upload (#135, #38): `sign` signiert nur noch Teilnummern, die zur angemeldeten Größe passen (höchstens `ceil(Größe / 5 MiB)`, mindestens 1, höchstens 10 000). Warum: Wer wenig anmeldete, konnte vorher Links für beliebige Teilnummern bis 10 000 bekommen. Die Größe je Teil begrenzt das nicht; das prüft ein eigener Spike.
 - Selbstbetrieb auf dem Mac (#138): `deploy/selbst/setup.sh --lokal` läuft jetzt auch auf macOS mit Apple Silicon (bash 3.2, BSD-Werkzeuge, kein `mktemp -p`, keine GNU-`sed`-Skripte), die DNS-Prüfung entfällt ohne `getent` mit Hinweis. `docs/betrieb/selbstbetrieb.md` hat einen Abschnitt für den Mac. Warum: Wer Schwarmstack nur ausprobieren will, soll das mit Docker auf dem eigenen Mac können, ohne Linux-Server.
