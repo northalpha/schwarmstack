@@ -9,6 +9,7 @@ src/
 │   ├── login_limit.py     # gebremste Anmeldung (Fehlversuche je IP-Hash, höchstens 1 Stunde)
 │   ├── security_headers.py # Middleware: strenger CSP, X-Frame-Options, Permissions-Policy (#122)
 │   ├── notices.py         # Betriebsmeldungen per Mail an die Betreiber (ADR 0007)
+│   ├── version.py         # laufende Version (Image-Tag) für die Fußzeile, Link ins GitHub-Repo
 │   ├── management/commands/einrichten.py  # Einrichtung beim Start: migrieren, Garage, Bucket-CORS, erstes Konto (#142)
 │   └── staticfiles.py     # WhiteNoise-Storage
 ├── submissions/           # Fachmodul: Aktion, Submission, Master, Einwilligung

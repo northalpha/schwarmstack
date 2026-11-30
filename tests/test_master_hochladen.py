@@ -1,6 +1,7 @@
 """Erster Master von Anfang bis Ende über den lokalen Speicher (Ticket #11)."""
 
 import json
+import re
 
 import pytest
 from django.test import Client
@@ -349,7 +350,8 @@ def test_submission_seite_bindet_uppy_ohne_externe_quellen(client, reference):
     content = client.get(f"/submission/{reference}/").content.decode()
     assert "uppy.min.js" in content
     assert "<script>" not in content  # kein Inline-JS
-    assert "https://" not in content and "http://" not in content
+    # Nichts wird von außen geladen; der Link der Fußzeile ins GitHub-Repo ist nur ein Link.
+    assert not re.search(r"""(?:src|<link[^>]*href)=["']https?://""", content)
 
 
 def test_endpunkte_verlangen_csrf(reference, campaign, valid_form, storage_dir):
