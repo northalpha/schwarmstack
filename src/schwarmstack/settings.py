@@ -69,6 +69,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "schwarmstack.version.context",
             ]
         },
     }
@@ -165,6 +166,8 @@ TRUST_X_FORWARDED_FOR = env_bool("TRUST_X_FORWARDED_FOR", not DEBUG)
 COMMUNITY_ORIGINS = env_list("COMMUNITY_ORIGINS")
 COMMUNITY_CACHE_SECONDS = int(os.environ.get("COMMUNITY_CACHE_SECONDS", 10))
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+# Laufende Version (Fußzeile): der Image-Tag des Deploys, leer außerhalb eines Images.
+APP_VERSION = os.environ.get("IMAGE_TAG", "")
 # Betriebsmeldungen per Mail (ADR 0007): Empfänger kommagetrennt, SMTP aus der Umgebung.
 OPERATOR_EMAILS = env_list("OPERATOR_EMAILS")
 # EMAIL_* heißen bewusst weiter so (Betrieb unverändert); Django 6.1 liest sie aus MAILERS.
