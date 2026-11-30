@@ -167,6 +167,7 @@ COMMUNITY_CACHE_SECONDS = int(os.environ.get("COMMUNITY_CACHE_SECONDS", 10))
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 # Betriebsmeldungen per Mail (ADR 0007): Empfänger kommagetrennt, SMTP aus der Umgebung.
 OPERATOR_EMAILS = env_list("OPERATOR_EMAILS")
+# EMAIL_* heißen bewusst weiter so (Betrieb unverändert); Django 6.1 liest sie aus MAILERS.
 MAILERS = {
     "default": {
         "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
