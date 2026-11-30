@@ -6,7 +6,9 @@ name: schwarmstack
 
 services:
   app:
-    image: ${IMAGE:-ghcr.io/northalpha/schwarmstack}:${IMAGE_TAG:?IMAGE_TAG fehlt, setup.sh setzt ihn}
+    # Ohne IMAGE baut setup.sh das Image aus dem Checkout (Dockerfile im Repo-Root).
+    image: ${IMAGE:-schwarmstack-demo}:${IMAGE_TAG:?IMAGE_TAG fehlt, setup.sh setzt ihn}
+    build: ../..
     env_file: .env
     environment:
       DEBUG: "0"
@@ -22,7 +24,7 @@ services:
   # Wiederkehrende Aufgaben (ADR 0008): Löschung nach Ablauf der Löschfrist täglich,
   # IP-Hashes der Anmeldung stündlich vergessen. Dasselbe Image, derselbe Datenordner.
   aufgaben:
-    image: ${IMAGE:-ghcr.io/northalpha/schwarmstack}:${IMAGE_TAG}
+    image: ${IMAGE:-schwarmstack-demo}:${IMAGE_TAG}
     env_file: .env
     environment:
       DEBUG: "0"

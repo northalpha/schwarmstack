@@ -30,7 +30,7 @@ Das Self-Hosting braucht kein Skript mehr. Wer selbst hostet, kopiert `.env.exam
 - **Aktion:** Sie wird im Admin angelegt (ADR 0004, Ergänzung), nicht mehr aus Umgebungsvariablen.
 - **Speicher:** Standard ist ein externer S3-Dienst. Garage kommt mit `compose.garage.yaml` dazu (`COMPOSE_FILE` in der `.env`, mit dem zweiten DNS-Namen `s3.<domain>`), eine zweite Datei statt eines Compose-Profils, weil Garage zugleich Caddy (Adresse, Alias) und `einrichten` ändert und das so an einer Stelle steht. Ob der Speicher grundsätzlich so bleibt (extern, Garage, lokaler Adapter), ist offen (#142).
 - **Offen:** Das Passwort des ersten Betreiber-Kontos steht im Klartext in der `.env` (TODO in der `.env.example` und im Issue).
-- **Demo-Modus:** Er bleibt bei `setup.sh --lokal`, zieht aber nach `deploy/demo/` um, damit `deploy/self-hosting/` nur noch den Compose-Weg enthält. Er wird später neu geregelt.
+- **Demo-Modus:** Er bleibt bei `setup.sh --lokal`, zieht aber nach `deploy/demo/` um, damit `deploy/self-hosting/` nur noch den Compose-Weg enthält. Das Image baut er aus dem Checkout (`build: ../..`), statt ein veröffentlichtes zu holen: So passen Dateien und Image immer zusammen, die Demo läuft von jedem Stand ohne Release-Tag, und es gibt kein `latest`. Er wird später neu geregelt.
 - **CI:** Der Job „installer“ führt den Compose-Weg aus (`scripts/self-hosting-test.sh`: Pflichtwerte, Startseite vor und nach der Aktion, Admin-Anmeldung, Bucket, CORS, zweiter Lauf ohne Änderung) und danach den Demo-Modus (`scripts/demo-test.sh`).
 
 ## CI

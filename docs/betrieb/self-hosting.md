@@ -132,7 +132,7 @@ scripts/self-hosting-test.sh
 cd deploy/demo && ./setup.sh --lokal
 ```
 
-startet alles auf `localhost` ohne Zertifikat und mit Demo-Angaben (Ports 80 und 443 müssen frei sein). **Nur zum Ausprobieren, nicht für Teilnehmerdaten.**
+startet alles auf `localhost` ohne Zertifikat und mit Demo-Angaben (Ports 80 und 443 müssen frei sein). Das Image baut `setup.sh` aus dem Checkout, daher läuft die Demo von jedem Stand, auch von `main`, ohne Release-Tag und ohne Registry. Ein neuer Stand ist `git pull && ./setup.sh`. **Nur zum Ausprobieren, nicht für Teilnehmerdaten.**
 
 ### Ausprobieren auf dem Mac (Apple Silicon)
 
@@ -142,10 +142,10 @@ Der Demo-Modus läuft auch auf einem Mac mit Apple Silicon (macOS 26 und neuer),
 - `git` und `curl` (beides bringen die Xcode Command Line Tools mit: `xcode-select --install`).
 - Die Ports 80 und 443 frei. Läuft dort schon etwas (zum Beispiel ein lokaler Webserver), bricht Docker beim Start ab.
 
-Dann wie oben, immer von einem Release-Tag aus:
+Dann wie oben. Es braucht keinen Release-Tag, denn `setup.sh` baut das Image aus dem Checkout (beim ersten Start ein, zwei Minuten):
 
 ```bash
-git clone --branch vX.Y.Z https://github.com/northalpha/schwarmstack.git
+git clone https://github.com/northalpha/schwarmstack.git
 ```
 
 ```bash
@@ -164,8 +164,8 @@ docker compose down --volumes
 rm -rf .env data
 ```
 
-`data/` gehört nach dem Lauf dem Benutzer im Image. Lässt es sich nicht löschen, hilft `docker run --rm --user root --entrypoint rm --volume "$PWD:/arbeit" ghcr.io/northalpha/schwarmstack:vX.Y.Z -rf /arbeit/data`.
+`data/` gehört nach dem Lauf dem Benutzer im Image. Lässt es sich nicht löschen, hilft `docker run --rm --user root --entrypoint rm --volume "$PWD:/arbeit" schwarmstack-demo:lokal -rf /arbeit/data`.
 
-Der Demo-Modus hat mit dem Compose-Weg oben nichts gemeinsam außer dem Image: Er liegt unter `deploy/demo/` und nutzt weiter `setup.sh` (mit Garage und eigener Compose-Datei). Ein neuer Weg dafür ist ein eigenes Thema.
+Der Demo-Modus hat mit dem Compose-Weg oben nichts gemeinsam: Er liegt unter `deploy/demo/` und nutzt weiter `setup.sh` (mit Garage und eigener Compose-Datei). Ein neuer Weg dafür ist ein eigenes Thema.
 
 Test in der CI: `scripts/demo-test.sh` (siehe oben).

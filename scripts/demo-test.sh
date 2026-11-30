@@ -2,10 +2,10 @@
 # Test des Demo-Modus (ADR 0011, CI-Job „installer“, Ticket #105; der Compose-Weg des
 # Self-Hostings hat scripts/self-hosting-test.sh).
 #
-#   scripts/demo-test.sh              # Image bauen, setup.sh --lokal zweimal laufen lassen
-#   IMAGE=name:tag scripts/demo-test.sh   # ein schon gebautes Image nehmen
+#   scripts/demo-test.sh   # setup.sh --lokal zweimal laufen lassen, Image aus dem Checkout gebaut
 #
-# Läuft mit einem Arbeitsverzeichnis aus deploy/demo/ in einem Wegwerf-Ordner und fasst das Repo nicht an.
+# Läuft in einer Kopie des Checkouts in einem Wegwerf-Ordner und fasst das Repo nicht an;
+# setup.sh baut das Image dort selbst, wie bei jemandem, der den Demo-Modus ausprobiert.
 # Prüft: /healthz antwortet mit ok, der Bucket ist eingerichtet, CORS besteht den Preflight wie
 # im Browser, und ein zweiter Lauf von setup.sh ändert .env, garage.toml und die Datenbank nicht.
 # Braucht Docker und freie Ports 80 und 443. Ein vollständiger Upload-Test gehört nicht dazu.
@@ -18,18 +18,13 @@ schritt() { echo "==> $*"; }
 
 docker info >/dev/null 2>&1 || fehler "Docker antwortet nicht."
 
-if [[ -z ${IMAGE:-} ]]; then
-  IMAGE=schwarmstack-installer-test
-  schritt "Image bauen"
-  docker build --tag "$IMAGE:test" .
-fi
-export IMAGE IMAGE_TAG=${IMAGE_TAG:-test}
+IMAGE=${IMAGE:-schwarmstack-demo}
+IMAGE_TAG=${IMAGE_TAG:-lokal}
 
 arbeit=$(mktemp -d)
-mkdir -p "$arbeit/deploy"
-cp "$wurzel/pyproject.toml" "$arbeit/"
-cp -r "$wurzel/deploy/demo" "$arbeit/deploy/demo"
-rm -rf "$arbeit/deploy/demo/data" "$arbeit/deploy/demo/.env"
+# Der Checkout ohne .git und .venv: Das Dockerfile im Repo-Root ist der Build-Kontext.
+tar -C "$wurzel" --exclude=./.git --exclude=./.venv --exclude=./deploy/demo/data \
+  --exclude=./deploy/demo/.env -cf - . | tar -C "$arbeit" -xf -
 ordner=$arbeit/deploy/demo
 
 aufraeumen() {

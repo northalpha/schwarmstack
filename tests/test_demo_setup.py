@@ -5,11 +5,8 @@ die Wege, die vor dem ersten Docker-Aufruf enden und nichts anfassen, und die Tr
 Dateien der Betreiber.
 """
 
-import shutil
 import subprocess
 from pathlib import Path
-
-import pytest
 
 SELF_HOSTING = Path(__file__).resolve().parent.parent / "deploy" / "demo"
 SETUP = SELF_HOSTING / "setup.sh"
@@ -43,34 +40,9 @@ def test_unbekannte_option_bricht_ab():
     assert "Unbekannte Option: --foo" in ergebnis.stderr
 
 
-@pytest.mark.skipif(shutil.which("git") is None, reason="git fehlt")
-def test_ohne_release_tag_bricht_es_mit_klarer_meldung_ab(tmp_path):
-    # Eine Kopie des Repos ohne Tag: setup.sh liest Version und Tag vom Repo über sich.
-    repo = tmp_path / "repo"
-    (repo / "deploy").mkdir(parents=True)
-    shutil.copytree(SELF_HOSTING, repo / "deploy" / "demo", ignore=shutil.ignore_patterns("data"))
-    (repo / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "9.9.9"\n')
-    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
-    subprocess.run([*git, "init", "-q"], check=True)  # noqa: S603
-    subprocess.run([*git, "add", "."], check=True)  # noqa: S603
-    subprocess.run([*git, "commit", "-q", "-m", "x"], check=True)  # noqa: S603
-    ergebnis = subprocess.run(  # noqa: S603
-        [str(repo / "deploy" / "demo" / "setup.sh"), "--lokal"],
-        capture_output=True,
-        text=True,
-        stdin=subprocess.DEVNULL,
-        env=KEINE_ANGABEN,
-        timeout=60,
-        check=False,
-    )
-    assert ergebnis.returncode == 1
-    assert "kein Release" in ergebnis.stderr
-    assert "v9.9.9" in ergebnis.stderr
-    assert not (repo / "deploy" / "demo" / ".env").exists()
-
-
 def test_ohne_angaben_nennt_es_alle_fehlenden_variablen():
-    ergebnis = setup(env={"IMAGE_TAG": "lokal"})
+    # Weder Release-Tag noch IMAGE_TAG nötig: Das Image kommt aus dem Checkout.
+    ergebnis = setup()
     assert ergebnis.returncode == 1
     for name in (
         "DOMAIN",
