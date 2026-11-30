@@ -232,14 +232,18 @@ def abort_multipart(master: Master) -> None:
         log.info("Multipart-Upload war schon weg: %s", master.public_id)
 
 
+def _ceil_div(a: int, b: int) -> int:
+    return -(-a // b)
+
+
 def part_size(declared_size: int) -> int:
     """Größe jedes Teils außer dem letzten, wie Uppy sie mit `getChunkSize` wählt (#166)."""
-    return max(-(-declared_size // MAX_PARTS), MIN_PART_SIZE)
+    return max(_ceil_div(declared_size, MAX_PARTS), MIN_PART_SIZE)
 
 
 def max_part_number(declared_size: int) -> int:
     """Höchste Teilnummer, die zu einer angemeldeten Größe gehört (#135)."""
-    return max(1, -(-declared_size // part_size(declared_size)))
+    return max(1, _ceil_div(declared_size, part_size(declared_size)))
 
 
 def part_length(declared_size: int, part_number: int) -> int:

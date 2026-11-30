@@ -143,11 +143,11 @@ class LocalStorage:
         return upload_id
 
     def upload_part(
-        self, key: str, upload_id: str, part_number: int, stream, length: int | None = None
+        self, key: str, upload_id: str, part_number: int, stream, content_length: int | None = None
     ) -> str:
         """Schreibt einen Teil als Datenstrom; gibt den ETag (MD5) zurück.
 
-        Mit `length` muss der Teil genau so lang sein, wie S3 es bei einer Signatur mit
+        Mit `content_length` muss der Teil genau so lang sein, wie S3 es bei einer Signatur mit
         `Content-Length` verlangt (#166); sonst StorageError, und es bleibt nichts liegen.
         """
         directory = self._checked_upload(key, upload_id)
@@ -157,13 +157,13 @@ class LocalStorage:
         written = 0
         try:
             with temp.open("wb") as out:
-                while chunk := stream.read(self._read_size(length, written)):
+                while chunk := stream.read(self._read_size(content_length, written)):
                     written += len(chunk)
-                    if length is not None and written > length:
+                    if content_length is not None and written > content_length:
                         raise StorageError("Teil länger als im Link signiert")
                     digest.update(chunk)
                     out.write(chunk)
-            if length is not None and written != length:
+            if content_length is not None and written != content_length:
                 raise StorageError("Teil kürzer als im Link signiert")
             temp.replace(target)
         finally:
@@ -171,10 +171,10 @@ class LocalStorage:
         return digest.hexdigest()
 
     @staticmethod
-    def _read_size(length: int | None, written: int) -> int:
+    def _read_size(content_length: int | None, written: int) -> int:
         """Liest höchstens ein Byte über die Länge hinaus, damit der Abbruch früh kommt."""
         chunk = 1024 * 1024
-        return chunk if length is None else min(chunk, length - written + 1)
+        return chunk if content_length is None else min(chunk, content_length - written + 1)
 
     def list_parts(self, key: str, upload_id: str) -> list[tuple[int, str, int]]:
         directory = self._checked_upload(key, upload_id)

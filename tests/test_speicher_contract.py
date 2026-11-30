@@ -383,6 +383,6 @@ def test_lokal_upload_part_begrenzt_den_datenstrom(tmp_path):
     upload_id = storage.create_multipart(k)
     stream = io.BytesIO(b"x" * (3 * MB))
     with pytest.raises(StorageError):
-        storage.upload_part(k, upload_id, 1, stream, length=10)
+        storage.upload_part(k, upload_id, 1, stream, content_length=10)
     assert stream.tell() == 11  # nur ein Byte über die Länge gelesen
     assert storage.list_parts(k, upload_id) == []
