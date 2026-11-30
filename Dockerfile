@@ -1,5 +1,5 @@
 # Image für Staging und Produktion (ADR 0001): App mit gunicorn, statische Dateien über WhiteNoise.
-FROM python:3.13-alpine AS build
+FROM python:3.15-alpine AS build
 RUN pip install --no-cache-dir uv==0.11.32
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
@@ -10,7 +10,7 @@ COPY src ./src
 RUN DEBUG=1 DATA_DIR=/tmp/data STATIC_ROOT=/app/static \
     .venv/bin/python src/manage.py collectstatic --noinput
 
-FROM python:3.13-alpine
+FROM python:3.15-alpine
 RUN addgroup -S -g 10001 schwarmstack \
  && adduser -S -u 10001 -G schwarmstack -H schwarmstack \
  && mkdir /data && chown schwarmstack:schwarmstack /data
