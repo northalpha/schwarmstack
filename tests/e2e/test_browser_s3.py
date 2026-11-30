@@ -110,17 +110,18 @@ def test_master_geht_direkt_in_s3(live_server, campaign, s3_settings, browser, t
 
 
 @pytest.mark.parametrize(
-    ("blocked", "begun"),
+    ("blocked", "held", "begun"),
     [
         # Die Teile kommen nie an; der Multipart-Upload im Speicher ist angelegt.
-        ("partNumber=", lambda: Master.objects.exclude(upload_id="").exists()),
+        # Ohne diesen ersten Teil kann der Upload nicht abschließen.
+        ("partNumber=", 1, lambda: Master.objects.exclude(upload_id="").exists()),
         # Schon die erste Sign-Anfrage kommt nie an: Master ohne upload_id.
-        ("/signieren/", lambda: Master.objects.exists()),
+        ("/signieren/", 1, lambda: Master.objects.exists()),
     ],
     ids=["mit-upload-id", "ohne-upload-id"],
 )
 def test_nach_neuladen_unterbrochenen_upload_abbrechen(
-    live_server, campaign, s3_settings, browser, tmp_path, blocked, begun
+    live_server, campaign, s3_settings, browser, tmp_path, blocked, held, begun
 ):
     path = tmp_path / "m101_L.fits"
     path.write_bytes(fits(width=2000, height=1500))
@@ -134,7 +135,9 @@ def test_nach_neuladen_unterbrochenen_upload_abbrechen(
     page.wait_for_selector("#uploader", state="visible")
 
     # Der Upload hängt, bis die Seite neu geladen wird.
-    page.route(lambda url: blocked in url, lambda route: None)
+    # Die Anfragen bleiben in der Hand des Tests: Sie werden weder fortgesetzt noch beantwortet.
+    hanging = []
+    page.route(lambda url: blocked in url, lambda route: hanging.append(route))
     page.set_input_files("#files", str(path))
     page.locator(".queue select").first.select_option("L")
     page.click(".uploader button.start")
@@ -144,8 +147,21 @@ def test_nach_neuladen_unterbrochenen_upload_abbrechen(
         page.wait_for_timeout(100)
     else:
         pytest.fail("Upload hat nicht begonnen")
+    # Erst freigeben, wenn die Anfrage hängt. Sonst geht der Teil, den der Browser noch
+    # nicht abgeschickt hat, durch, der Upload schließt ab, und der Abbruch kommt zu spät (#164).
+    for _ in range(300):
+        if len(hanging) >= held:
+            break
+        page.wait_for_timeout(100)
+    else:
+        pytest.fail(f"Nur {len(hanging)} von {held} Anfragen hängen")
     page.unroute_all(behavior="ignoreErrors")
     page.reload()
+    # Der Upload ist noch unfertig: Das ist die Voraussetzung des ganzen Tests.
+    master = Master.objects.get()
+    assert master.state == Master.State.UPLOADING, (
+        f"Master ist {master.state}, {len(hanging)} hängen"
+    )
 
     # Eben noch aktiv: Abbrechen fragt nach, ob er nicht in einem anderen Fenster läuft.
     dialogs = []
