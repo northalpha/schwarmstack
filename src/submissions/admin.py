@@ -8,6 +8,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from django import forms
 from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Prefetch, Q
 from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
@@ -22,8 +23,8 @@ from schwarmstack.models import ProtocolEntry
 from schwarmstack.operator_site import site
 from storage import get_storage
 
-from . import export, exposure, services, uploads
-from .models import Campaign, Consent, Master, Phase, Submission
+from . import export, exposure, services, uploads, window
+from .models import Campaign, Consent, Master, Submission
 
 # -- Aktion --------------------------------------------------------------------
 
@@ -111,10 +112,10 @@ class CampaignAdmin(admin.ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         readonly = ["current_usage"]
-        if obj is not None and obj.is_exported:
+        if obj is not None and window.is_frozen(obj):
             # Nach dem endgültigen Export ändert niemand mehr etwas (ADR 0008).
             return self.fields
-        if obj is not None and obj.phase() is not Phase.BEFORE:
+        if obj is not None and window.stage(obj) is not window.Stage.BEFORE:
             # Nach dem Start soll niemand versehentlich die laufende Aktion verbiegen.
             readonly += ["object_name", "starts_at"]
         return readonly
@@ -177,18 +178,15 @@ class CampaignAdmin(admin.ModelAdmin):
             },
         )
 
-    def _links_or_404(self, campaign):
-        if not export.links_available(campaign):
-            raise Http404
-
     def manifest_view(self, request, pk):
         campaign = self._campaign(request, pk)
-        if campaign.data_deleted_at is not None:
+        if window.stage(campaign) is window.Stage.DELETED:
             raise Http404
         links = campaign.is_exported
-        if links:
-            self._links_or_404(campaign)
-        data = export.manifest(campaign, links=links)
+        try:
+            data = export.manifest(campaign, links=links)
+        except export.ExportError:  # Löschfrist abgelaufen: keine Links mehr
+            raise Http404 from None
         if links:
             self.log_change(request, campaign, "Links für den endgültigen Export ausgestellt")
         else:
@@ -200,7 +198,8 @@ class CampaignAdmin(admin.ModelAdmin):
 
     def download_list_view(self, request, pk):
         campaign = self._campaign(request, pk)
-        self._links_or_404(campaign)
+        if not export.links_available(campaign):
+            raise Http404
         text = export.download_list(export.manifest(campaign, links=True))
         self.log_change(
             request, campaign, "Links für den endgültigen Export ausgestellt (Download-Liste)"
@@ -370,7 +369,7 @@ class MasterInline(admin.TabularInline):
                     "Belichtungsangaben",
                 )
             )
-        if master.state in services.DELETABLE and services.correctable_by_operator():
+        if master.state in services.DELETABLE and window.allowed(window.Action.OPERATOR_CORRECT):
             links.append((_master_url("delete", master), "Löschen …"))
         return format_html_join(" · ", '<a href="{}">{}</a>', links) or "–"
 
@@ -472,6 +471,8 @@ class SubmissionAdmin(admin.ModelAdmin):
         )
 
     def save_model(self, request, obj, form, change):
+        if change and form.changed_data and not window.allowed(window.Action.OPERATOR_CORRECT):
+            raise PermissionDenied(window.refusal(window.Action.OPERATOR_CORRECT))
         super().save_model(request, obj, form, change)
         if change and form.changed_data:
             services.details_changed(obj)
@@ -499,7 +500,9 @@ class SubmissionAdmin(admin.ModelAdmin):
             "deleted_by",
             "amended_at",
         ]
-        if obj is not None and (obj.is_deleted or not services.correctable_by_operator()):
+        if obj is not None and (
+            obj.is_deleted or not window.allowed(window.Action.OPERATOR_CORRECT)
+        ):
             readonly += ["credit_name", "setup_description"]
         return readonly
 
@@ -641,12 +644,14 @@ class SubmissionAdmin(admin.ModelAdmin):
     @method_decorator(require_http_methods(["GET", "POST"]))
     def delete_master_view(self, request, pk, master_id):
         master = self._master(request, pk, master_id)
-        if master.state not in services.DELETABLE or not services.correctable_by_operator():
+        if master.state not in services.DELETABLE or not window.allowed(
+            window.Action.OPERATOR_CORRECT
+        ):
             raise Http404
         submission = master.submission
         if request.method == "POST":
             description = _master_label(master)
-            services.delete_master(master)
+            services.delete_master(master, by=Submission.DeletedBy.OPERATOR)
             self.log_change(request, submission, f"Master {description} gelöscht")
             self.message_user(request, f"Master {description} wurde gelöscht.")
             return HttpResponseRedirect(_change_url(submission.pk))
@@ -842,13 +847,19 @@ class MasterAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return super().has_change_permission(request, obj) and (
-            obj is None or services.exposure_changeable_by_operator(obj)
+            obj is None
+            or (
+                services.exposure_visible_to_operator(obj)
+                and window.allowed(window.Action.OPERATOR_CORRECT)
+            )
         )
 
     def save_model(self, request, obj, form, change):
         # Geänderte Werte werden `manuell`; gespeichert wird über das Fachverhalten.
         changed = {name: form.cleaned_data[name] for name in form.changed_data}
-        services.change_exposure(Master.objects.get(pk=obj.pk), changed)
+        services.change_exposure(
+            Master.objects.get(pk=obj.pk), changed, by=Submission.DeletedBy.OPERATOR
+        )
 
     @admin.display(description="Herkunft")
     def sources(self, master):

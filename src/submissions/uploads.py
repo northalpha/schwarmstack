@@ -19,8 +19,8 @@ from django.utils import timezone
 
 from storage import S3Request, get_storage
 
-from . import exposure, validation
-from .models import Campaign, Master, Phase, Submission
+from . import exposure, validation, window
+from .models import Campaign, Master, Submission
 
 # Endungen der Teilnehmenden -> Endung im Speicher
 EXTENSIONS = {".xisf": ".xisf", ".fits": ".fits", ".fit": ".fits", ".fts": ".fits"}
@@ -122,37 +122,22 @@ def _check_limits(campaign: Campaign, submission: Submission, size: int) -> None
         )
 
 
-def _phase_refusal(*, starting: bool) -> str | None:
-    """Zeitfenster der Aktion: neue Uploads nur während der Aktion, begonnene auch in der
-    Nachfrist; danach ist jede Submission schreibgeschützt. Gibt den Grund einer Ablehnung
-    zurück."""
-    phase = Campaign.current_phase()
-    if phase is Phase.BEFORE:
-        return "Die Aktion hat noch nicht begonnen."
-    if phase is Phase.CLOSED:
-        return "Die Aktion ist vorbei, deine Submission ist schreibgeschützt."
-    if starting and phase is not Phase.OPEN:
-        return (
-            "Die Aktion ist beendet. Neue Uploads sind nicht mehr möglich, "
-            "begonnene kannst du in der Nachfrist noch abschließen."
-        )
-    return None
-
-
-def _require_phase(*, starting: bool) -> None:
-    if reason := _phase_refusal(starting=starting):
-        raise UploadError(reason)
+def _require_phase(action: window.Action) -> None:
+    try:
+        window.require(action)
+    except window.NotAllowed as exc:
+        raise UploadError(exc.reason) from exc
 
 
 def may_start(submission: Submission) -> bool:
     """Ob die Submission jetzt einen neuen Upload beginnen darf."""
-    return not submission.is_deleted and _phase_refusal(starting=True) is None
+    return not submission.is_deleted and window.allowed(window.Action.START_UPLOAD)
 
 
 def interrupted(masters):
     """Unterbrochene Uploads, die sich noch fortsetzen oder abbrechen lassen: während der Aktion
     und in der Nachfrist. Danach ist die Submission schreibgeschützt."""
-    if _phase_refusal(starting=False):
+    if not window.allowed(window.Action.CONTINUE_UPLOAD):
         return masters.none()
     return masters.filter(state=Master.State.UPLOADING)
 
@@ -180,7 +165,7 @@ def recently_active(masters):
 
 def start(submission: Submission, *, channel, filename, size) -> tuple[Master, str]:
     """Legt einen Master an und gibt den signierten Link zum Anlegen des Multipart-Uploads."""
-    _require_phase(starting=True)
+    _require_phase(window.Action.START_UPLOAD)
     if submission.is_deleted:
         raise UploadError("Diese Submission wurde gelöscht.")
     if channel not in Master.Channel.values:
@@ -217,7 +202,7 @@ def start(submission: Submission, *, channel, filename, size) -> tuple[Master, s
 
 def abort(master: Master) -> Master:
     """Bricht einen laufenden Upload ab und gibt die Reservierung frei."""
-    _require_phase(starting=False)
+    _require_phase(window.Action.CONTINUE_UPLOAD)
     if master.state == Master.State.ABORTED:
         return master
     if master.state != Master.State.UPLOADING:
@@ -245,7 +230,7 @@ def abort_multipart(master: Master) -> None:
 
 def sign(master: Master, *, method, key, upload_id=None, part_number=None) -> str:
     """Signiert eine S3-Anfrage des Browsers, wenn sie zu diesem Master passt."""
-    _require_phase(starting=False)
+    _require_phase(window.Action.CONTINUE_UPLOAD)
     if master.state != Master.State.UPLOADING:
         raise UploadError("Dieser Master ist schon abgeschlossen.")
     if key != master.key:
@@ -283,7 +268,7 @@ def finish(master: Master, *, sha256) -> Master:
     """
     if not isinstance(sha256, str) or not _SHA256.match(sha256):
         raise UploadError("Ungültige Prüfsumme (erwartet: SHA-256 als 64 Hex-Zeichen).")
-    _require_phase(starting=False)
+    _require_phase(window.Action.CONTINUE_UPLOAD)
     if master.state != Master.State.UPLOADING:
         return master
     storage = get_storage()

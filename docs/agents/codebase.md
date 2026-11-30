@@ -13,6 +13,7 @@ src/
 │   └── staticfiles.py     # WhiteNoise-Storage
 ├── submissions/           # Fachmodul: Aktion, Submission, Master, Einwilligung
 │   ├── models.py
+│   ├── window.py          # Zeitfenster: Stufen der Aktion und Tabelle, was jetzt erlaubt ist (#150)
 │   ├── services.py        # Fachverhalten zur Submission (Details im Modul-Docstring)
 │   ├── export.py          # Export: Manifest, Download-Liste (aria2c), endgültiger Export
 │   ├── deletion.py        # Löschung nach Ablauf der Löschfrist (manage.py delete_after_export)

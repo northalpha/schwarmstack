@@ -14,7 +14,8 @@ from django.utils import timezone
 
 from storage import get_storage
 
-from .models import Campaign, Consent, Master, Phase, Submission
+from . import window
+from .models import Campaign, Consent, Master, Submission
 
 # Grenze vorsignierter S3-Links (SigV4): 7 Tage.
 LINK_SECONDS = 7 * 24 * 3600
@@ -40,20 +41,12 @@ def path(master: Master) -> str:
 
 def links_available(campaign: Campaign, now: datetime | None = None) -> bool:
     """Links gibt es nur nach dem endgültigen Export und bis zum Ablauf der Löschfrist."""
-    now = now or timezone.now()
-    return campaign.is_exported and campaign.data_deleted_at is None and now < campaign.deletes_at
+    return window.allowed(window.Action.LINKS, campaign=campaign, now=now)
 
 
 def may_finalize(campaign: Campaign) -> str | None:
     """Warum der endgültige Export jetzt nicht geht, oder None, wenn er geht."""
-    if campaign.is_exported:
-        return "Der endgültige Export wurde bereits ausgelöst."
-    if campaign.phase() is not Phase.CLOSED:
-        return (
-            "Den endgültigen Export gibt es erst nach Ende der Aktion plus Nachfrist "
-            f"({timezone.localtime(campaign.closes_at):%d.%m.%Y %H:%M})."
-        )
-    return None
+    return window.refusal(window.Action.FINALIZE, campaign=campaign)
 
 
 def finalize(campaign: Campaign) -> Campaign:
@@ -71,7 +64,7 @@ def finalize(campaign: Campaign) -> Campaign:
 
 def days_left(campaign: Campaign, now: datetime | None = None) -> int | None:
     """Wie viele Tage die Löschfrist noch läuft (angefangene Tage zählen), sonst None."""
-    if not campaign.is_exported or campaign.data_deleted_at is not None:
+    if window.stage(campaign, now) not in (window.Stage.EXPORTED, window.Stage.EXPIRED):
         return None
     left = campaign.deletes_at - (now or timezone.now())
     return max(0, -(-left // timedelta(days=1)))
@@ -83,8 +76,8 @@ def manifest(campaign: Campaign, *, links: bool = False) -> dict:
     Mit `links` (nur nach dem endgültigen Export) bekommt jeder Master einen Download-Link,
     der 7 Tage gilt, höchstens bis zum Ablauf der Löschfrist.
     """
-    if links and not links_available(campaign):
-        raise ExportError("Links gibt es nur nach dem endgültigen Export bis zur Löschung.")
+    if links and (reason := window.refusal(window.Action.LINKS, campaign=campaign)):
+        raise ExportError(reason)
     storage = get_storage() if links else None
     # 7 Tage, aber nie über die Löschung hinaus.
     seconds = (

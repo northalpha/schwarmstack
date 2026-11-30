@@ -8,8 +8,8 @@ from django.utils import timezone
 from files import fits
 from uploads_helper import Participant
 
-from submissions import services
-from submissions.models import Consent, Phase, Submission
+from submissions import services, window
+from submissions.models import Consent, Submission
 
 pytestmark = pytest.mark.django_db
 
@@ -47,10 +47,10 @@ def test_widerruf_macht_die_submission_anonym_und_die_einwilligung_bleibt_stehen
 @pytest.mark.parametrize(
     "starts, ends, phase",
     [
-        (timedelta(days=1), timedelta(days=30), Phase.BEFORE),
-        (-timedelta(days=1), timedelta(days=30), Phase.OPEN),
-        (-timedelta(days=2), -timedelta(minutes=1), Phase.GRACE),
-        (-timedelta(days=30), -timedelta(days=5), Phase.CLOSED),
+        (timedelta(days=1), timedelta(days=30), window.Stage.BEFORE),
+        (-timedelta(days=1), timedelta(days=30), window.Stage.OPEN),
+        (-timedelta(days=2), -timedelta(minutes=1), window.Stage.GRACE),
+        (-timedelta(days=30), -timedelta(days=5), window.Stage.CLOSED),
     ],
     ids=["vor-beginn", "laufend", "nachfrist", "schreibgeschuetzt"],
 )
@@ -60,10 +60,10 @@ def test_widerruf_geht_in_jeder_phase_der_aktion(participant, campaign, starts, 
     campaign.starts_at = now + starts
     campaign.ends_at = now + ends
     campaign.save()
-    assert campaign.phase() is phase
+    assert window.stage(campaign) is phase
 
     # Solange Angaben änderbar sind, steht der Widerruf dort; sonst als Link auf der Seite.
-    changeable = phase.allows_changes_by_participants
+    changeable = phase is window.Stage.OPEN
     assert (f'href="{revoke_url(participant)}"' in participant.page()) is not changeable
     assert participant.client.get(revoke_url(participant)).status_code == 200
     participant.client.post(revoke_url(participant))

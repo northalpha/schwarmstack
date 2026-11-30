@@ -38,11 +38,11 @@
 {% if submission.is_deleted %}
 <p class="notice">{% if submission.deleted_by_participant %}Du hast diese Submission am {{ submission.deleted_at|date:"j. F Y" }} gelöscht.{% else %}Diese Submission wurde am {{ submission.deleted_at|date:"j. F Y" }} durch den Betreiber gelöscht.{% endif %} Master, Angaben und Einwilligungen sind gelöscht.</p>
 {% else %}
-{% if phase == "grace" %}
+{% if stage == "grace" %}
 <p class="notice">Die Aktion ist beendet. {% if show_uploader %}In der Nachfrist bis {{ campaign.closes_at|date:"j. F Y, H:i" }} Uhr kannst du begonnene Uploads noch abschließen.{% else %}Neue Uploads sind nicht mehr möglich.{% endif %}</p>
-{% elif phase == "closed" %}
+{% elif stage == "closed" or stage == "exported" or stage == "expired" or stage == "deleted" %}
 <p class="notice">Die Aktion ist vorbei, deine Submission ist schreibgeschützt. Du kannst sie weiter ansehen.</p>
-{% elif phase == "before" %}
+{% elif stage == "before" %}
 <p class="notice">Die Aktion hat noch nicht begonnen.</p>
 {% endif %}
 <section class="card">

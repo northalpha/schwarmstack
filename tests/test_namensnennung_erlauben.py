@@ -9,7 +9,8 @@ from django.utils import timezone
 from files import fits
 from uploads_helper import Participant
 
-from submissions.models import Consent, Phase, Submission
+from submissions import window
+from submissions.models import Consent, Submission
 
 pytestmark = pytest.mark.django_db
 
@@ -203,9 +204,9 @@ def test_je_zweck_hoechstens_eine_nicht_widerrufene_einwilligung(participant):
 @pytest.mark.parametrize(
     "starts, ends, phase",
     [
-        (timedelta(days=1), timedelta(days=30), Phase.BEFORE),
-        (-timedelta(days=2), -timedelta(minutes=1), Phase.GRACE),
-        (-timedelta(days=30), -timedelta(days=5), Phase.CLOSED),
+        (timedelta(days=1), timedelta(days=30), window.Stage.BEFORE),
+        (-timedelta(days=2), -timedelta(minutes=1), window.Stage.GRACE),
+        (-timedelta(days=30), -timedelta(days=5), window.Stage.CLOSED),
     ],
     ids=["vor-beginn", "nachfrist", "schreibgeschuetzt"],
 )
@@ -216,7 +217,7 @@ def test_ausserhalb_der_laufenden_aktion_laesst_sich_nichts_erlauben(
     campaign.starts_at = now + starts
     campaign.ends_at = now + ends
     campaign.save()
-    assert campaign.phase() is phase
+    assert window.stage(campaign) is phase
 
     assert grant_url(anonymous) not in anonymous.page()
     for response in (anonymous.client.get(grant_url(anonymous)), grant(anonymous)):
@@ -227,7 +228,7 @@ def test_ausserhalb_der_laufenden_aktion_laesst_sich_nichts_erlauben(
 
 
 def test_waehrend_der_laufenden_aktion_laesst_sich_erlauben(anonymous, campaign):
-    assert campaign.phase() is Phase.OPEN
+    assert window.stage(campaign) is window.Stage.OPEN
     assert anonymous.client.get(grant_url(anonymous)).status_code == 200
     assert grant(anonymous).status_code == 302
     assert len(credit_consents(anonymous)) == 1
@@ -262,7 +263,7 @@ def test_loeschung_in_einem_anderen_tab_waehrend_des_erlaubens_aendert_nichts(an
 
     submission = anonymous.submission
     anonymous.client.post(f"/submission/{anonymous.reference}/loeschen/")
-    with pytest.raises(services.CreditNotAllowed):
+    with pytest.raises(window.NotAllowed):
         services.grant_credit(submission, "Ada Sternguck")
     assert not Consent.objects.filter(submission=submission).exists()
 

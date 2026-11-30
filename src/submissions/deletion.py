@@ -19,6 +19,7 @@ from schwarmstack import notices
 from schwarmstack.models import LoginAttempt
 from storage import BACKUP_PREFIX, get_storage
 
+from . import window
 from .models import Campaign, Submission
 
 WARN_BEFORE = timedelta(days=7)
@@ -34,10 +35,11 @@ class Outcome(enum.Enum):
 
 def run() -> Outcome:
     campaign = Campaign.current()
-    if campaign is None or not campaign.is_exported or campaign.data_deleted_at is not None:
-        return Outcome.NOTHING
     now = timezone.now()
-    if now >= campaign.deletes_at:
+    pending = window.stage(campaign, now)
+    if pending not in (window.Stage.EXPORTED, window.Stage.EXPIRED):
+        return Outcome.NOTHING
+    if pending is window.Stage.EXPIRED:
         return Outcome.DELETED if _delete(campaign) else Outcome.INCOMPLETE
     if now >= campaign.deletes_at - WARN_BEFORE and campaign.deletion_warned_at is None:
         when = timezone.localtime(campaign.deletes_at)

@@ -1,7 +1,9 @@
 """Fachverhalten rund um die Submission: anlegen, Master löschen, Angaben ändern, Löschung,
 Widerruf, Nachtrag.
 
-Admin und Submission-Seite rufen diese Operationen auf; sie selbst kennen keine Anfrage.
+Admin und Submission-Seite rufen diese Operationen auf; sie selbst kennen keine Anfrage. Ob eine
+Operation jetzt erlaubt ist, entscheidet `window`; die Operationen fragen dort selbst
+(`NotAllowed`).
 """
 
 import logging
@@ -18,10 +20,11 @@ from django.utils import timezone
 from schwarmstack import notices
 from storage import get_storage
 
-from . import exposure, references, validation
+from . import exposure, references, validation, window
 from .models import Campaign, Consent, EquipmentPhoto, Master, Submission
 from .photos import CleanPhoto
 from .uploads import abort_multipart, sidecar
+from .window import Action, NotAllowed
 
 logger = logging.getLogger(__name__)
 
@@ -86,8 +89,23 @@ def create_submission(
 DELETABLE = (Master.State.ACCEPTED, Master.State.UPLOADING)
 
 
-def delete_master(master: Master) -> None:
-    """Löscht einen Master: Datei und Begleitdatei sofort aus dem Speicher, dann den Datensatz.
+def _require_change(by: Submission.DeletedBy, submission: Submission | None = None) -> None:
+    """Teilnehmende ändern nur bis zum Ende der Aktion, Betreiber bis zum endgültigen Export."""
+    if by == Submission.DeletedBy.PARTICIPANT:
+        window.require(Action.PARTICIPANT_CHANGE, submission=submission)
+    else:
+        window.require(Action.OPERATOR_CORRECT)
+
+
+def delete_master(master: Master, *, by: Submission.DeletedBy) -> None:
+    """Löscht einen Master durch Teilnehmende oder Betreiber (`NotAllowed`, wenn es nicht
+    mehr geht)."""
+    _require_change(by, master.submission)
+    _delete_master(master)
+
+
+def _delete_master(master: Master) -> None:
+    """Datei und Begleitdatei sofort aus dem Speicher, dann den Datensatz.
 
     Ein Master im Upload wird über das Speicher-Modul abgebrochen. Zeigen andere Master als
     Dublette auf ihn, wird der früheste von ihnen zum Original.
@@ -128,21 +146,10 @@ def details_changed(submission: Submission) -> None:
         storage.put_json(master.sidecar_key, sidecar(master))
 
 
-def correctable_by_operator() -> bool:
-    """Ob Betreiber Angaben und Belichtungsangaben ändern und Master löschen dürfen: bis zum
-    endgültigen Export.
-
-    Danach müssen Manifest und Speicher übereinstimmen; nur Widerruf und Löschung bleiben
-    möglich, als Nachtrag (ADR 0008).
-    """
-    campaign = Campaign.current()
-    return campaign is None or not campaign.is_exported
-
-
 def _amendment(submission: Submission, what: str) -> None:
     """Nach dem endgültigen Export ist ein Widerruf oder eine Löschung ein Nachtrag: Er wird an
     der Submission vermerkt und den Betreibern gemeldet, damit sie ihre Kopien anpassen."""
-    if correctable_by_operator():
+    if not window.is_frozen(Campaign.current()):
         return
     submission.amended_at = timezone.now()
     submission.save(update_fields=["amended_at"])
@@ -154,20 +161,15 @@ def _amendment(submission: Submission, what: str) -> None:
     )
 
 
-def changeable_by_participant(submission: Submission) -> bool:
-    """Ob Teilnehmende selbst Master löschen, die Submission löschen oder ihre Angaben ändern
-    dürfen: nur bis zum Ende der Aktion und nicht mehr nach einer Löschung (ADR 0002)."""
-    phase = Campaign.current_phase()
-    return phase.allows_changes_by_participants and not submission.is_deleted
-
-
 def change_details(submission: Submission, *, setup_description, credit_name=None) -> bool:
     """Angaben ändern durch Teilnehmende: Setup und Namensnennung speichern, die Begleitdateien
     neu schreiben und im Protokoll vermerken.
 
     Ohne gültige Einwilligung zur Namensnennung bleibt die Namensnennung leer. Ohne Änderung
     wird nichts gespeichert und nichts vermerkt; gibt zurück, ob sich etwas geändert hat.
+    Nur bis zum Ende der Aktion (`NotAllowed`).
     """
+    window.require(Action.PARTICIPANT_CHANGE, submission=submission)
     changed = []
     if setup_description != submission.setup_description:
         submission.setup_description = setup_description
@@ -208,10 +210,6 @@ def log_participant_change(submission: Submission, message: str) -> None:
 
 class PhotoConsentMissing(Exception):
     """Zum Hinzufügen fehlt die aktiv erteilte Einwilligung zum Foto."""
-
-
-class PhotoNotAllowed(Exception):
-    """Die Submission ist gelöscht; ein Foto lässt sich nicht mehr hinzufügen."""
 
 
 def photo_consent(submission: Submission) -> Consent | None:
@@ -279,8 +277,7 @@ def add_photo(submission: Submission, photo: CleanPhoto, *, consent_given: bool)
     """
     with transaction.atomic():
         submission = Submission.objects.select_for_update().get(pk=submission.pk)
-        if submission.is_deleted:
-            raise PhotoNotAllowed
+        window.require(Action.PARTICIPANT_CHANGE, submission=submission)
         needed = photo_consent_needed(submission)
         if needed and not consent_given:
             raise PhotoConsentMissing
@@ -332,10 +329,17 @@ def delete_photo(submission: Submission) -> bool:
 
 
 def delete_photo_by_participant(submission: Submission) -> bool:
+    window.require(Action.PARTICIPANT_CHANGE, submission=submission)
     removed = delete_photo(submission)
     if removed:
         log_participant_change(submission, "Equipment-Foto gelöscht (durch Teilnehmende)")
     return removed
+
+
+def _require_change_for_deletion(by: Submission.DeletedBy, submission: Submission) -> None:
+    # Betreiber löschen immer; nach dem endgültigen Export ist es ein Nachtrag (ADR 0008).
+    if by == Submission.DeletedBy.PARTICIPANT:
+        window.require(Action.PARTICIPANT_CHANGE, submission=submission)
 
 
 def delete_submission(submission: Submission, *, by: Submission.DeletedBy) -> Submission:
@@ -350,6 +354,7 @@ def delete_submission(submission: Submission, *, by: Submission.DeletedBy) -> Su
         submission = Submission.objects.select_for_update().get(pk=submission.pk)
         if submission.is_deleted:
             return submission
+        _require_change_for_deletion(by, submission)
         # Zuerst als gelöscht markieren: Ab hier startet kein neuer Upload mehr.
         submission.deleted_at = timezone.now()
         submission.deleted_by = by
@@ -359,7 +364,7 @@ def delete_submission(submission: Submission, *, by: Submission.DeletedBy) -> Su
         submission.consents.all().delete()
     for master in submission.masters.all():
         if master.state in DELETABLE:
-            delete_master(master)
+            _delete_master(master)
     submission.masters.all().delete()
     _remove_photo(submission)
     _amendment(submission, "Löschung")
@@ -416,15 +421,13 @@ def consent_revocable_by_participant(submission: Submission) -> Consent | None:
     ).first()
 
 
-class CreditNotAllowed(Exception):
-    """Die Namensnennung lässt sich nicht erlauben: Die Aktion ist zu Ende oder die Submission
-    ist gelöscht."""
-
-
 def consent_grantable_by_participant(submission: Submission) -> bool:
-    """Ob Teilnehmende die Namensnennung (wieder) erlauben können: bis zum Ende der Aktion und
-    nicht nach einer Löschung, solange keine gültige Einwilligung zur Namensnennung vorliegt."""
-    return changeable_by_participant(submission) and not submission.publishes_credit
+    """Ob Teilnehmende die Namensnennung (wieder) erlauben können: solange sie ändern dürfen und
+    keine gültige Einwilligung zur Namensnennung vorliegt."""
+    return (
+        window.allowed(Action.PARTICIPANT_CHANGE, submission=submission)
+        and not submission.publishes_credit
+    )
 
 
 def grant_credit(submission: Submission, credit_name: str) -> Consent | None:
@@ -432,7 +435,7 @@ def grant_credit(submission: Submission, credit_name: str) -> Consent | None:
 
     Es entsteht immer eine neue Einwilligung mit eigenem Zeitpunkt und der aktuellen Fassung des
     Hinweistextes; eine widerrufene bleibt als Nachweis stehen. Der Name ist Pflicht (`ValueError`).
-    Nach dem Ende der Aktion oder einer Löschung geht es nicht mehr (`CreditNotAllowed`). Gibt die
+    Nach dem Ende der Aktion oder einer Löschung geht es nicht mehr (`NotAllowed`). Gibt die
     neue Einwilligung zurück, oder `None`, wenn schon eine gültige vorliegt (etwa weil ein anderer
     Tab gleichzeitig erlaubt hat): Dann ändert sich nichts.
     """
@@ -442,8 +445,7 @@ def grant_credit(submission: Submission, credit_name: str) -> Consent | None:
     try:
         with transaction.atomic():
             submission = Submission.objects.select_for_update().get(pk=submission.pk)
-            if not changeable_by_participant(submission):
-                raise CreditNotAllowed
+            window.require(Action.PARTICIPANT_CHANGE, submission=submission)
             if submission.publishes_credit:
                 return None
             consent = Consent.objects.create(
@@ -463,29 +465,22 @@ def grant_credit(submission: Submission, credit_name: str) -> Consent | None:
 # -- Belichtungsangaben (ADR 0010) ---------------------------------------------
 
 
-def exposure_changeable_by_participant(master: Master) -> bool:
-    """Teilnehmende ändern Belichtungsangaben, solange sie Master hochladen dürfen; danach
-    nur noch die Betreiber im Admin."""
-    return exposure_changeable_by_operator(master) and changeable_by_participant(master.submission)
-
-
 def exposure_visible_to_operator(master: Master) -> bool:
     """Belichtungsangaben gibt es nur für angenommene Master."""
     return master.state == Master.State.ACCEPTED
 
 
-def exposure_changeable_by_operator(master: Master) -> bool:
-    """Betreiber ändern Belichtungsangaben angenommener Master, auch nach der Aktion, aber
-    nicht mehr nach dem endgültigen Export."""
-    return exposure_visible_to_operator(master) and correctable_by_operator()
-
-
-def change_exposure(master: Master, data: dict) -> None:
+def change_exposure(master: Master, data: dict, *, by: Submission.DeletedBy) -> None:
     """Eine Änderung der Belichtungsangaben: einen Vorschlag übernehmen (`accept`), die
     Bedeutung von EXPTIME festlegen (`exptime_meaning`) oder Werte von Hand ändern.
 
-    Ungültige Eingaben werfen `exposure.InvalidInput`.
+    Teilnehmende ändern, solange sie Master hochladen dürfen; danach nur noch die Betreiber, aber
+    nicht mehr nach dem endgültigen Export (`NotAllowed`). Ungültige Eingaben werfen
+    `exposure.InvalidInput`.
     """
+    _require_change(by, master.submission)
+    if not exposure_visible_to_operator(master):
+        raise NotAllowed("Belichtungsangaben gibt es nur für angenommene Master.")
     if "accept" in data:
         changed = exposure.accept(master, data["accept"])
     elif "exptime_meaning" in data:
