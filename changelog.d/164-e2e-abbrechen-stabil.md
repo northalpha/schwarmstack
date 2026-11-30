@@ -1,1 +1,0 @@
-- E2E-Test „Abbrechen nach Neuladen“ ist nicht mehr unbeständig (Entwicklung, kein Einfluss auf den Betrieb): Der Test gibt die blockierten Teil-Anfragen erst frei, wenn sie hängen. Vorher ging ein später Teil durch, der Upload schloss ab, und der Abbruch bekam 409. Warum: Ein roter Lauf ohne Fehler in der App verdeckt echte Fehler (#164).
