@@ -10,6 +10,7 @@
 <body>
   <header class="top"><p class="brand"><img src="{% static 'schwarmstack/mark.svg' %}" alt="" width="30" height="30">Schwarmstack</p></header>
   <main class="{% block mainclass %}page-narrow{% endblock %}">{% block content %}{% endblock %}</main>
+  <footer class="version"><a href="{{ app_version.url }}">{{ app_version.label }}</a></footer>
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -15,6 +15,9 @@ os.environ.setdefault("HOSTER_ADDRESS", "Hosterweg 2, 54321 Hosterstadt")
 
 from schwarmstack.settings import *  # noqa: E402,F403
 
+# Die Fußzeile zeigt die Version des Deploys; im Test ist sie fest, nicht die der Umgebung.
+APP_VERSION = ""
+
 # Ohne collectstatic gibt es kein Manifest; die Auslieferung im Image prüft
 # test_statische_dateien.py mit der Einstellung aus schwarmstack.settings.
 STORAGES = {
