@@ -1,0 +1,1 @@
+- Namen für Feature Requests (ADR 0015): Branches heißen `<issue>-<kurz>`, PR-Titel beschreiben das Feature statt Zufallswörter zu tragen. Warum: Branchlisten und Merge-Commits sind sonst nicht lesbar.
