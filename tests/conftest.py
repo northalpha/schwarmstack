@@ -3,7 +3,7 @@ from datetime import timedelta
 import pytest
 from django.test import Client
 from django.utils import timezone
-from uploads_helper import Participant
+from uploads_helper import PART_SIZE, Participant
 
 from submissions import uploads
 from submissions.models import Campaign, Submission
@@ -14,9 +14,9 @@ MIB = 1024**2
 
 @pytest.fixture(autouse=True)
 def kleine_teile(monkeypatch):
-    """Die Tests laden in winzigen Teilen hoch; die 5 MiB für die Teilnummern gelten nur in
-    `echte_teilgroesse` (#135)."""
-    monkeypatch.setattr(uploads, "MIN_PART_SIZE", 1)
+    """Die Tests laden in kleinen Teilen hoch (`PART_SIZE`); die 5 MiB für Teilnummern und
+    Teillängen gelten nur in `echte_teilgroesse` (#135, #166)."""
+    monkeypatch.setattr(uploads, "MIN_PART_SIZE", PART_SIZE)
 
 
 @pytest.fixture

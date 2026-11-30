@@ -36,8 +36,8 @@ def sign_token(request: S3Request, seconds: int | None = None) -> str:
         payload["u"] = request.upload_id
     if request.part_number is not None:
         payload["p"] = request.part_number
-    if request.max_size is not None:
-        payload["s"] = request.max_size
+    if request.content_length is not None:
+        payload["l"] = request.content_length
     return signing.dumps(payload, salt=_SALT, compress=True)
 
 
@@ -47,7 +47,7 @@ def read_token(token: str) -> S3Request:
     if time.time() >= payload["e"]:
         raise signing.SignatureExpired("Link abgelaufen")
     return S3Request(
-        payload["m"], payload["k"], payload.get("u"), payload.get("p"), payload.get("s")
+        payload["m"], payload["k"], payload.get("u"), payload.get("p"), payload.get("l")
     )
 
 
@@ -143,40 +143,38 @@ class LocalStorage:
         return upload_id
 
     def upload_part(
-        self, key: str, upload_id: str, part_number: int, stream, max_size: int | None = None
+        self, key: str, upload_id: str, part_number: int, stream, length: int | None = None
     ) -> str:
         """Schreibt einen Teil als Datenstrom; gibt den ETag (MD5) zurück.
 
-        Mit `max_size` dürfen alle Teile zusammen die angemeldete Größe nicht überschreiten
-        (ein neu gesendeter Teil ersetzt den alten); sonst StorageError und es bleibt nichts liegen.
+        Mit `length` muss der Teil genau so lang sein, wie S3 es bei einer Signatur mit
+        `Content-Length` verlangt (#166); sonst StorageError, und es bleibt nichts liegen.
         """
         directory = self._checked_upload(key, upload_id)
         target = directory / f"part-{part_number:05d}"
-        remaining = None
-        if max_size is not None:
-            others = sum(path.stat().st_size for path in directory.glob("part-*") if path != target)
-            remaining = max(max_size - others, 0)
         temp = directory / f"tmp-{uuid.uuid4().hex}"
         digest = hashlib.md5(usedforsecurity=False)
         written = 0
         try:
             with temp.open("wb") as out:
-                while chunk := stream.read(self._read_size(remaining, written)):
+                while chunk := stream.read(self._read_size(length, written)):
                     written += len(chunk)
-                    if remaining is not None and written > remaining:
-                        raise StorageError("Teil größer als die angemeldete Größe")
+                    if length is not None and written > length:
+                        raise StorageError("Teil länger als im Link signiert")
                     digest.update(chunk)
                     out.write(chunk)
+            if length is not None and written != length:
+                raise StorageError("Teil kürzer als im Link signiert")
             temp.replace(target)
         finally:
             temp.unlink(missing_ok=True)
         return digest.hexdigest()
 
     @staticmethod
-    def _read_size(remaining: int | None, written: int) -> int:
-        """Liest höchstens ein Byte über die Grenze hinaus, damit der Abbruch früh kommt."""
+    def _read_size(length: int | None, written: int) -> int:
+        """Liest höchstens ein Byte über die Länge hinaus, damit der Abbruch früh kommt."""
         chunk = 1024 * 1024
-        return chunk if remaining is None else min(chunk, remaining - written + 1)
+        return chunk if length is None else min(chunk, length - written + 1)
 
     def list_parts(self, key: str, upload_id: str) -> list[tuple[int, str, int]]:
         directory = self._checked_upload(key, upload_id)

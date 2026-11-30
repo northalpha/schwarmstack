@@ -25,8 +25,8 @@ class S3Request:
     key: str
     upload_id: str | None = None
     part_number: int | None = None
-    # Angemeldete Gesamtgröße; der lokale Adapter begrenzt damit die Teile (#135). S3 ignoriert sie.
-    max_size: int | None = None
+    # Länge genau dieses Teils. Sie steht in der Signatur; der Speicher lehnt jede andere ab (#166).
+    content_length: int | None = None
 
 
 class Storage(Protocol):

@@ -7,8 +7,11 @@ from xml.sax.saxutils import escape
 
 from django.test import Client
 
+from submissions import uploads
 from submissions.models import Master, Submission
 
+# Kleinste Teilgröße in den Tests (conftest.py, `kleine_teile`); für kleine Dateien genau die
+# Teilgröße, die der Server signiert.
 PART_SIZE = 1024
 
 
@@ -56,7 +59,9 @@ def _tag(xml, name):
     return re.search(rf"<{name}>(.*?)</{name}>", xml).group(1)
 
 
-def send_parts(client, reference, master_id, key, upload_id, data, part_size=PART_SIZE, first=1):
+def send_parts(client, reference, master_id, key, upload_id, data, first=1):
+    """Lädt `data` ab Teil `first` in Teilen der Größe hoch, die der Server signiert (#166)."""
+    part_size = uploads.part_size(Master.objects.get(public_id=master_id).declared_size)
     parts = []
     for number, offset in enumerate(range(0, len(data), part_size), start=first):
         url = sign(
@@ -93,13 +98,13 @@ def create(client, url):
     return _tag(response.content.decode(), "UploadId")
 
 
-def upload(client, reference, data, *, channel="L", filename="m101_L.fits", part_size=PART_SIZE):
+def upload(client, reference, data, *, channel="L", filename="m101_L.fits"):
     """Kompletter Ablauf wie im Browser; gibt die Antwort der Fertig-Meldung zurück."""
     started = start(client, reference, channel=channel, filename=filename, size=len(data))
     assert started.status_code == 201, started.content
     body = started.json()
     upload_id = create(client, body["url"])
-    parts = send_parts(client, reference, body["masterId"], body["key"], upload_id, data, part_size)
+    parts = send_parts(client, reference, body["masterId"], body["key"], upload_id, data)
     complete(client, reference, body["masterId"], body["key"], upload_id, parts)
     return finish(client, reference, body["masterId"], hashlib.sha256(data).hexdigest())
 

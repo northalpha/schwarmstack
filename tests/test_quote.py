@@ -9,6 +9,7 @@ from django.utils import timezone
 from files import fits
 from uploads_helper import create, finish, send_parts, sign, start, upload
 
+from submissions import uploads
 from submissions.models import Master, Submission
 from submissions.uploads import STALE_AFTER, check_global_cap, submission_usage, usage
 
@@ -117,7 +118,8 @@ def test_abbrechen_gibt_reservierung_frei(client, reference, campaign, storage_d
     set_campaign(campaign, quota=100 * MIB)
     body = start(client, reference, size=100 * MIB).json()
     upload_id = create(client, body["url"])
-    send_parts(client, reference, body["masterId"], body["key"], upload_id, b"x" * 2048)
+    first_part = b"x" * uploads.part_size(100 * MIB)
+    send_parts(client, reference, body["masterId"], body["key"], upload_id, first_part)
     assert start(client, reference, size=1).status_code == 400
 
     response = abort(client, reference, body["masterId"])
