@@ -497,7 +497,7 @@ def test_loeschung_der_submission_entfernt_foto_thumbnail_und_einwilligung(with_
 
 
 def test_gleichzeitige_loeschung_laesst_kein_foto_zurueck(with_photo, storage_dir):
-    services.delete_submission(with_photo.submission, by=Submission.DeletedBy.PARTICIPANT)
+    services.delete_submission(with_photo.submission, actor=services.PARTICIPANT)
     foto_neu = photos.clean(io.BytesIO(foto("jpeg")))
     with pytest.raises(window.NotAllowed):
         services.add_photo(with_photo.submission, foto_neu, consent_given=True)

@@ -13,8 +13,7 @@ from submissions.models import Master, Submission
 
 pytestmark = pytest.mark.django_db
 
-PARTICIPANT = Submission.DeletedBy.PARTICIPANT
-OPERATOR = Submission.DeletedBy.OPERATOR
+PARTICIPANT = services.PARTICIPANT
 
 
 def end_action(campaign, *, exported=False):
@@ -39,32 +38,59 @@ def test_teilnehmende_aendern_nach_dem_ende_der_aktion_nichts(participant, campa
     with pytest.raises(window.NotAllowed):
         services.change_details(participant.submission, setup_description="neu")
     with pytest.raises(window.NotAllowed):
-        services.delete_master(master, by=PARTICIPANT)
+        services.delete_master(master, actor=PARTICIPANT)
     with pytest.raises(window.NotAllowed):
-        services.delete_submission(participant.submission, by=PARTICIPANT)
+        services.delete_submission(participant.submission, actor=PARTICIPANT)
     with pytest.raises(window.NotAllowed):
-        services.change_exposure(master, {"light_count": "3"}, by=PARTICIPANT)
+        services.change_exposure(master, {"light_count": "3"}, actor=PARTICIPANT)
     assert Master.objects.filter(pk=master.pk).exists()
     assert not Submission.objects.get(pk=participant.submission.pk).is_deleted
 
 
-def test_betreiber_korrigieren_nach_dem_ende_der_aktion_noch(participant, campaign):
+def test_betreiber_korrigieren_nach_dem_ende_der_aktion_noch(participant, campaign, operator):
     master = participant.upload(fits())
     end_action(campaign)
-    services.change_exposure(master, {"light_count": "3"}, by=OPERATOR)
-    services.delete_master(master, by=OPERATOR)
+    services.change_exposure(master, {"light_count": "3"}, actor=services.Operator(operator))
+    services.delete_master(master, actor=services.Operator(operator))
     assert not Master.objects.filter(pk=master.pk).exists()
 
 
 def test_nach_dem_export_ist_fuer_betreiber_alles_eingefroren_ausser_der_loeschung(
-    participant, campaign
+    participant, campaign, operator
 ):
     master = participant.upload(fits())
     end_action(campaign, exported=True)
     with pytest.raises(window.NotAllowed):
-        services.delete_master(master, by=OPERATOR)
+        services.delete_master(master, actor=services.Operator(operator))
     with pytest.raises(window.NotAllowed):
-        services.change_exposure(master, {"light_count": "3"}, by=OPERATOR)
+        services.change_exposure(master, {"light_count": "3"}, actor=services.Operator(operator))
     # Löschung durch Betreiber bleibt möglich, als Nachtrag (ADR 0008).
-    services.delete_submission(participant.submission, by=OPERATOR)
+    services.delete_submission(participant.submission, actor=services.Operator(operator))
     assert Submission.objects.get(pk=participant.submission.pk).amended_at is not None
+
+
+def test_protokoll_ist_vollstaendig_und_nennt_den_akteur(participant, operator):
+    """Issue #151: Die Operation schreibt das Protokoll selbst, auch für Handlungen der
+    Teilnehmenden, die früher fehlten (Master löschen, Belichtung, Widerruf)."""
+    from django.contrib.admin.models import LogEntry
+
+    master = participant.upload(fits())
+    services.change_exposure(master, {"light_count": "3"}, actor=PARTICIPANT)
+    services.delete_master(master, actor=PARTICIPANT)
+    consent = participant.submission.consents.get(kind="publish_credit")
+    services.revoke(consent, actor=PARTICIPANT)
+    services.delete_submission(participant.submission, actor=services.Operator(operator))
+
+    entries = list(LogEntry.objects.order_by("action_time", "pk"))
+    assert [e.user.username == services.PARTICIPANT_USERNAME for e in entries] == [
+        True,
+        True,
+        True,
+        False,
+    ]
+    assert entries[3].user == operator
+    messages = [e.change_message for e in entries]
+    assert "Belichtungsangaben" in messages[0]
+    assert "gelöscht (durch Teilnehmende)" in messages[1]
+    assert "Widerruf vermerkt" in messages[2]
+    assert messages[3] == "Submission gelöscht"

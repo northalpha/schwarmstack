@@ -1,7 +1,7 @@
 """Admin der Betreiber: Aktion pflegen, Submissions und Master ansehen und ändern (Ticket #29).
 
 Löschung, Widerruf und Master löschen sind Fachverhalten (`services`); der Admin fragt nach,
-löst sie aus und schreibt jeden Eingriff ins Protokoll (Djangos `LogEntry`).
+löst sie aus; das Protokoll (Djangos `LogEntry`) schreiben die Operationen selbst.
 """
 
 from decimal import ROUND_HALF_UP, Decimal
@@ -23,7 +23,7 @@ from schwarmstack.models import ProtocolEntry
 from schwarmstack.operator_site import site
 from storage import get_storage
 
-from . import export, exposure, services, uploads, window
+from . import delivery, export, exposure, services, uploads, window
 from .models import Campaign, Consent, Master, Submission
 
 # -- Aktion --------------------------------------------------------------------
@@ -313,10 +313,6 @@ class DeletedFilter(_YesNoFilter):
 
 def _change_url(submission_id):
     return reverse("operator:submissions_submission_change", args=[submission_id])
-
-
-def _master_label(master):
-    return f"{master.get_channel_display()} {master.original_name}"
 
 
 def _master_size(master):
@@ -610,6 +606,10 @@ class SubmissionAdmin(admin.ModelAdmin):
             },
         )
 
+    @staticmethod
+    def _actor(request):
+        return services.Operator(request.user)
+
     def _submission(self, request, pk):
         if not self.has_change_permission(request):
             raise Http404
@@ -620,19 +620,14 @@ class SubmissionAdmin(admin.ModelAdmin):
         submission = self._submission(request, pk)
         if request.method == "POST":
             if not submission.is_deleted:
-                services.delete_submission(submission, by=Submission.DeletedBy.OPERATOR)
-                self.log_change(request, submission, "Submission gelöscht")
+                services.delete_submission(submission, actor=self._actor(request))
                 self.message_user(request, f"Submission {submission} wurde gelöscht.")
             return HttpResponseRedirect(_change_url(submission.pk))
         return self._confirm(
             request,
             submission,
             title=f"Submission {submission} löschen",
-            question=(
-                "Alle Master, Angaben und Einwilligungen dieser Submission werden endgültig "
-                "gelöscht. Es bleibt nur die Submission-ID. Die Submission lässt sich nicht "
-                "wieder öffnen."
-            ),
+            question=services.DELETE_SUBMISSION_QUESTION,
             details=[str(m) for m in submission.masters.filter(state__in=services.DELETABLE)],
             button="Ja, löschen",
         )
@@ -650,23 +645,15 @@ class SubmissionAdmin(admin.ModelAdmin):
             raise Http404
         submission = master.submission
         if request.method == "POST":
-            description = _master_label(master)
-            services.delete_master(master, by=Submission.DeletedBy.OPERATOR)
-            self.log_change(request, submission, f"Master {description} gelöscht")
+            description = services.master_label(master)
+            services.delete_master(master, actor=self._actor(request))
             self.message_user(request, f"Master {description} wurde gelöscht.")
             return HttpResponseRedirect(_change_url(submission.pk))
         return self._confirm(
             request,
             submission,
             title=f"Master aus {submission} löschen",
-            question=(
-                "Dieser Master wird sofort und endgültig aus dem Speicher gelöscht."
-                + (
-                    " Der laufende Upload wird abgebrochen."
-                    if master.state == Master.State.UPLOADING
-                    else ""
-                )
-            ),
+            question=services.delete_master_question(master),
             details=[
                 " · ".join(
                     [
@@ -688,18 +675,12 @@ class SubmissionAdmin(admin.ModelAdmin):
         self.log_change(
             request,
             master.submission,
-            f"Master {_master_label(master)} heruntergeladen",
+            f"Master {services.master_label(master)} heruntergeladen",
         )
         return HttpResponseRedirect(url)
 
     def _serve_photo(self, request, pk, *, thumbnail):
-        photo = self._submission(request, pk).photo
-        if photo is None:
-            raise Http404
-        key = photo.thumbnail_key if thumbnail else photo.key
-        response = HttpResponse(get_storage().read(key), content_type="image/jpeg")
-        response["Cache-Control"] = "private, no-store"
-        return response
+        return delivery.photo_response(self._submission(request, pk), thumbnail=thumbnail)
 
     def photo_view(self, request, pk):
         return self._serve_photo(request, pk, thumbnail=False)
@@ -713,8 +694,7 @@ class SubmissionAdmin(admin.ModelAdmin):
         if submission.photo is None:
             raise Http404
         if request.method == "POST":
-            services.delete_photo(submission)
-            self.log_change(request, submission, "Equipment-Foto gelöscht")
+            services.delete_photo(submission, actor=self._actor(request))
             self.message_user(request, "Das Equipment-Foto und das Thumbnail wurden gelöscht.")
             return HttpResponseRedirect(_change_url(submission.pk))
         return self._confirm(
@@ -737,9 +717,8 @@ class SubmissionAdmin(admin.ModelAdmin):
             Consent, pk=consent_id, submission=submission, kind__in=services.REVOCABLE
         )
         if request.method == "POST":
-            if services.revoke(consent):
+            if services.revoke(consent, actor=self._actor(request)):
                 name = consent.get_kind_display()
-                self.log_change(request, submission, f"Widerruf vermerkt: {name}")
                 self.message_user(request, f"Widerruf ({name}) vermerkt.", messages.SUCCESS)
             return HttpResponseRedirect(_change_url(submission.pk))
         if consent.kind == Consent.Kind.EQUIPMENT_PHOTO:
@@ -858,8 +837,11 @@ class MasterAdmin(admin.ModelAdmin):
         # Geänderte Werte werden `manuell`; gespeichert wird über das Fachverhalten.
         changed = {name: form.cleaned_data[name] for name in form.changed_data}
         services.change_exposure(
-            Master.objects.get(pk=obj.pk), changed, by=Submission.DeletedBy.OPERATOR
+            Master.objects.get(pk=obj.pk), changed, actor=services.Operator(request.user)
         )
+
+    def log_change(self, request, obj, message):
+        """Das Protokoll schreibt `services.change_exposure` selbst, an der Submission."""
 
     @admin.display(description="Herkunft")
     def sources(self, master):

@@ -213,5 +213,5 @@ def test_kein_uploader_nach_der_nachfrist_oder_nach_der_loeschung(client, refere
 
     campaign.ends_at = timezone.now() + timedelta(hours=1)
     campaign.save()
-    services.delete_submission(_own(), by=Submission.DeletedBy.PARTICIPANT)
+    services.delete_submission(_own(), actor=services.PARTICIPANT)
     assert not shows_uploader(_own())

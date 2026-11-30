@@ -8,8 +8,7 @@ from django.utils import timezone
 from files import fits
 from uploads_helper import new_submission, start, upload
 
-from submissions.models import Submission
-from submissions.services import delete_submission
+from submissions.services import PARTICIPANT, delete_submission
 
 pytestmark = pytest.mark.django_db
 
@@ -58,7 +57,7 @@ def bestand(campaign, valid_form, storage_dir):
 
     d_client, d = new_submission(valid_form)
     upload(d_client, d.reference, fits(width=9), channel="B", filename="b.fits")
-    delete_submission(d, by=Submission.DeletedBy.PARTICIPANT)
+    delete_submission(d, actor=PARTICIPANT)
 
 
 def test_zaehlregeln(bestand):

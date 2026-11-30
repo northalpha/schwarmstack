@@ -7,7 +7,7 @@ from admin_helper import ADMIN, log_messages
 from django.utils import timezone
 from files import fits, xisf
 
-from submissions.models import Campaign, Consent, Submission
+from submissions.models import Campaign, Consent
 
 pytestmark = pytest.mark.django_db
 
@@ -114,7 +114,7 @@ def test_geloeschte_submission_nur_mit_submission_id_und_zeitpunkt(
     participant.upload(fits())
     from submissions import services
 
-    services.delete_submission(participant.submission, by=Submission.DeletedBy.PARTICIPANT)
+    services.delete_submission(participant.submission, actor=services.PARTICIPANT)
     entry = by_reference(manifest(operator_client, campaign))[participant.reference]
     assert entry.keys() == {"reference", "deleted_at", "amended_at"}
     assert entry["deleted_at"]

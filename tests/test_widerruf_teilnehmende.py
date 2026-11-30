@@ -116,5 +116,5 @@ def test_widerruf_nach_loeschung_in_einem_anderen_tab_aendert_nichts(participant
     """Rückfrage offen, in einem anderen Tab gelöscht: Der Widerruf läuft ins Leere, ohne Fehler."""
     consent = credit_consent(participant)
     participant.client.post(f"/submission/{participant.reference}/loeschen/")
-    assert not services.revoke(consent)
+    assert not services.revoke(consent, actor=services.PARTICIPANT)
     assert Submission.objects.get(pk=participant.submission.pk).is_deleted

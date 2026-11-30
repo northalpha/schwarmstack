@@ -2,13 +2,11 @@ from functools import wraps
 
 from django.conf import settings
 from django.contrib import messages
-from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect
+from django.http import Http404, HttpResponsePermanentRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
-from storage import get_storage
-
-from . import access, privacy, services, window
+from . import access, delivery, privacy, services, window
 from .forms import CreditForm, DetailsForm, PhotoForm, SubmissionForm
 from .models import Campaign, Master, Submission
 from .services import create_submission
@@ -162,7 +160,7 @@ def change_details(request, reference):
         if consent is not None:
             # Der Widerruf löscht die Namensnennung; ein eingetragener Name wird nicht gespeichert.
             services.change_details(submission, setup_description=data["setup_description"])
-            services.revoke(consent)
+            services.revoke(consent, actor=services.PARTICIPANT)
             messages.info(request, "Deine Einwilligung zur Namensnennung ist widerrufen.")
         else:
             services.change_details(
@@ -215,7 +213,7 @@ def delete_photo(request, reference):
     if submission.photo is None:
         return redirect("submission", submission.reference)
     if request.method == "POST":
-        services.delete_photo_by_participant(submission)
+        services.delete_photo(submission, actor=services.PARTICIPANT)
         messages.info(request, "Dein Equipment-Foto und das Thumbnail sind gelöscht.")
         return redirect("submission", submission.reference)
     return _confirm(
@@ -243,13 +241,7 @@ def photo_thumbnail(request, reference):
 
 def _serve_photo(request, reference, *, thumbnail):
     submission = _own_submission(request, reference)
-    stored = submission.photo
-    if stored is None:
-        raise Http404
-    key = stored.thumbnail_key if thumbnail else stored.key
-    response = HttpResponse(get_storage().read(key), content_type="image/jpeg")
-    response["Cache-Control"] = "private, no-store"
-    return response
+    return delivery.photo_response(submission, thumbnail=thumbnail)
 
 
 @require_http_methods(["GET", "POST"])
@@ -259,18 +251,14 @@ def delete_submission(request, reference):
     if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
         return _not_changeable(request, submission, reason)
     if request.method == "POST":
-        services.delete_submission(submission, by=Submission.DeletedBy.PARTICIPANT)
+        services.delete_submission(submission, actor=services.PARTICIPANT)
         messages.info(request, "Deine Submission wurde gelöscht.")
         return redirect("submission", submission.reference)
     return _confirm(
         request,
         submission,
         title="Submission löschen",
-        question=(
-            "Alle Master, Angaben und Einwilligungen dieser Submission werden endgültig "
-            "gelöscht. Es bleibt nur die Submission-ID. Die Submission lässt sich nicht wieder "
-            "öffnen."
-        ),
+        question=services.DELETE_SUBMISSION_QUESTION,
         button="Ja, löschen",
     )
 
@@ -285,17 +273,14 @@ def delete_master(request, reference, master_id):
         Master, submission=submission, public_id=master_id, state__in=services.DELETABLE
     )
     if request.method == "POST":
-        services.delete_master(master, by=Submission.DeletedBy.PARTICIPANT)
+        services.delete_master(master, actor=services.PARTICIPANT)
         messages.info(request, f"Der Master {master.original_name} wurde gelöscht.")
         return redirect("submission", submission.reference)
     return _confirm(
         request,
         submission,
         title="Master löschen",
-        question=(
-            "Dieser Master wird sofort und endgültig gelöscht."
-            + (" Der Upload wird abgebrochen." if master.state == Master.State.UPLOADING else "")
-        ),
+        question=services.delete_master_question(master),
         details=[f"{master.get_channel_display()} · {master.original_name}"],
         button="Ja, löschen",
     )
@@ -309,7 +294,7 @@ def revoke_credit(request, reference):
     if consent is None:
         return redirect("submission", submission.reference)
     if request.method == "POST":
-        services.revoke(consent)
+        services.revoke(consent, actor=services.PARTICIPANT)
         messages.info(request, "Deine Einwilligung zur Namensnennung ist widerrufen.")
         return redirect("submission", submission.reference)
     return _confirm(
