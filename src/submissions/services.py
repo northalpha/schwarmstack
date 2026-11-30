@@ -244,9 +244,10 @@ def update_details(
 
     `submission` zeigt danach die gespeicherten Werte.
     """
-    _require_change(actor, submission)
     with transaction.atomic():
         current = Submission.objects.select_for_update().get(pk=submission.pk)
+        # Unter der Sperre: Eine Löschung oder das Ende der Aktion dazwischen zählt.
+        _require_change(actor, current)
         consent = consent_revocable_by_participant(current)
         changed = []
         if setup_description != current.setup_description:
@@ -271,7 +272,8 @@ def update_details(
     _write_sidecars(current)
     if revoked:
         _credit_revoked(consent, actor)
-    log(actor, current, "Angaben geändert")
+    if changed:
+        log(actor, current, "Angaben geändert")
     return True
 
 

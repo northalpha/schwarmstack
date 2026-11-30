@@ -10,6 +10,7 @@ from uploads_helper import Participant
 
 from submissions import services
 from submissions.models import Consent, Submission
+from submissions.uploads import sidecar
 
 pytestmark = pytest.mark.django_db
 
@@ -91,11 +92,23 @@ def test_betreiber_aendern_und_stehen_im_protokoll(participant, operator):
     assert "Angaben geändert" in entry.change_message
 
 
-def test_begleitdatei_und_manifest_vertrauen_dem_namen(participant, storage_dir):
-    """Der Name steht nur bei Einwilligung in der Datenbank; die Leser fragen nicht noch einmal."""
+def test_begleitdatei_vertraut_dem_namen(participant, storage_dir):
+    """Der Name steht nur bei Einwilligung in der Datenbank; die Begleitdatei fragt nicht nach."""
     master = participant.upload(fits())
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(Submission, "publishes_credit", property(lambda self: 1 / 0))
-        from submissions.uploads import sidecar
-
         assert sidecar(master)["credit_name"] == "Ada Sternguck"
+
+
+def test_migration_macht_altbestand_ohne_einwilligung_anonym(participant, anonymous):
+    import importlib
+
+    from django.apps import apps
+
+    Submission.objects.filter(pk=anonymous.submission.pk).update(credit_name="Altlast")
+    migration = importlib.import_module(
+        "submissions.migrations.0014_namensnennung_nur_mit_einwilligung"
+    )
+    migration.clear_credit_without_consent(apps, None)
+    assert current(anonymous).credit_name == ""
+    assert current(participant).credit_name == "Ada Sternguck"

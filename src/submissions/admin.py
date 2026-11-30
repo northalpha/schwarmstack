@@ -472,13 +472,12 @@ class SubmissionAdmin(admin.ModelAdmin):
         if change and form.changed_data:
             # Gespeichert wird über das Fachverhalten; `credit_name` fehlt im Formular, wenn die
             # Submission keine gültige Einwilligung zur Namensnennung hat.
-            services.update_details(
+            request.details_logged = services.update_details(
                 obj,
                 actor=services.Operator(request.user),
                 setup_description=obj.setup_description,
                 credit_name=obj.credit_name if "credit_name" in form.fields else None,
             )
-            request.details_logged = True
 
     def log_change(self, request, obj, message):
         """Das Protokoll zu den Angaben schreibt `services.update_details` selbst; Django

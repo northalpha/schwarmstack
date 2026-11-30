@@ -152,7 +152,10 @@ def change_details(request, reference):
     form = DetailsForm(request.POST or None, initial=initial, submission=submission)
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
-        revoke = bool(data.get("revoke_credit"))
+        revoke = (
+            bool(data.get("revoke_credit"))
+            and services.consent_revocable_by_participant(submission) is not None
+        )
         services.update_details(
             submission,
             actor=services.PARTICIPANT,
