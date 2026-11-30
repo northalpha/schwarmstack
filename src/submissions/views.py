@@ -1,3 +1,5 @@
+from functools import wraps
+
 from django.conf import settings
 from django.contrib import messages
 from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect
@@ -6,9 +8,9 @@ from django.views.decorators.http import require_http_methods
 
 from storage import get_storage
 
-from . import access, privacy, services
+from . import access, privacy, services, window
 from .forms import CreditForm, DetailsForm, PhotoForm, SubmissionForm
-from .models import Campaign, Master, Phase, Submission
+from .models import Campaign, Master, Submission
 from .services import create_submission
 from .uploads import (
     interrupted,
@@ -19,6 +21,21 @@ from .uploads import (
     resumable,
     shows_uploader,
 )
+
+
+def _refused_as_unchangeable(view):
+    """Fängt `NotAllowed` aus den Operationen ab, etwa wenn die Aktion zwischen Seitenaufruf und
+    Absenden endet."""
+
+    @wraps(view)
+    def wrapper(request, reference, *args, **kwargs):
+        try:
+            return view(request, reference, *args, **kwargs)
+        except window.NotAllowed as exc:
+            submission = get_object_or_404(Submission, reference=reference)
+            return _not_changeable(request, submission, exc.reason)
+
+    return wrapper
 
 
 @require_http_methods(["GET", "POST"])
@@ -36,9 +53,13 @@ def new_submission(request):
     if campaign is None:
         return render(request, "submissions/not_ready.html", status=503)
 
-    phase = campaign.phase()
-    context = {"campaign": campaign, "before_start": phase is Phase.BEFORE, "own": _own(request)}
-    if not phase.accepts_new_submissions:
+    stage = window.stage(campaign)
+    context = {
+        "campaign": campaign,
+        "before_start": stage is window.Stage.BEFORE,
+        "own": _own(request),
+    }
+    if not window.allowed(window.Action.START_UPLOAD, campaign=campaign):
         return render(request, "submissions/closed.html", context)
     if not access.has_room(len(_held(request))):
         context["max_per_browser"] = access.MAX_PER_BROWSER
@@ -85,10 +106,12 @@ def submission(request, reference):
     submission = _own_submission(request, reference)
     campaign = Campaign.current()
     release_stale()
-    phase = Campaign.current_phase()
+    stage = window.stage(campaign)
     masters = submission.masters.all()
     abortable = interrupted(masters)
-    can_add = phase.accepts_new_submissions and access.has_room(len(_held(request)))
+    can_add = window.allowed(window.Action.START_UPLOAD, campaign=campaign) and access.has_room(
+        len(_held(request))
+    )
     return render(
         request,
         "submissions/submission.html",
@@ -104,10 +127,10 @@ def submission(request, reference):
             ),
             "resumable_ids": set(resumable(masters).values_list("pk", flat=True)),
             "active_ids": set(recently_active(abortable).values_list("pk", flat=True)),
-            "phase": phase.name.lower(),
+            "stage": stage.name.lower(),
             "show_uploader": shows_uploader(submission),
             "may_start": may_start(submission),
-            "may_change": services.changeable_by_participant(submission),
+            "may_change": window.allowed(window.Action.PARTICIPANT_CHANGE, submission=submission),
             "may_revoke": services.consent_revocable_by_participant(submission) is not None,
             "may_grant": services.consent_grantable_by_participant(submission),
             **quota_usage(submission),
@@ -119,10 +142,11 @@ def submission(request, reference):
 
 
 @require_http_methods(["GET", "POST"])
+@_refused_as_unchangeable
 def change_details(request, reference):
     submission = _own_submission(request, reference)
-    if not services.changeable_by_participant(submission):
-        return _not_changeable(request, submission)
+    if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
+        return _not_changeable(request, submission, reason)
     initial = {
         "setup_description": submission.setup_description,
         "credit_name": submission.credit_name,
@@ -155,11 +179,12 @@ def change_details(request, reference):
 
 
 @require_http_methods(["GET", "POST"])
+@_refused_as_unchangeable
 def change_photo(request, reference):
     """Equipment-Foto hinzufügen oder ersetzen, unabhängig von den übrigen Angaben (Ticket #82)."""
     submission = _own_submission(request, reference)
-    if not services.changeable_by_participant(submission):
-        return _not_changeable(request, submission)
+    if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
+        return _not_changeable(request, submission, reason)
     form = PhotoForm(request.POST or None, request.FILES or None, submission=submission)
     if request.method == "POST" and form.is_valid():
         try:
@@ -168,8 +193,6 @@ def change_photo(request, reference):
                 form.photo,
                 consent_given=form.cleaned_data.get("consent_equipment_photo", False),
             )
-        except services.PhotoNotAllowed:
-            return _not_changeable(request, submission)
         except services.PhotoConsentMissing:  # die Fassung des Hinweistextes wechselte eben
             form.add_error("consent_equipment_photo", "Bitte erteile die Einwilligung erneut.")
         else:
@@ -184,10 +207,11 @@ def change_photo(request, reference):
 
 
 @require_http_methods(["GET", "POST"])
+@_refused_as_unchangeable
 def delete_photo(request, reference):
     submission = _own_submission(request, reference)
-    if not services.changeable_by_participant(submission):
-        return _not_changeable(request, submission)
+    if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
+        return _not_changeable(request, submission, reason)
     if submission.photo is None:
         return redirect("submission", submission.reference)
     if request.method == "POST":
@@ -229,10 +253,11 @@ def _serve_photo(request, reference, *, thumbnail):
 
 
 @require_http_methods(["GET", "POST"])
+@_refused_as_unchangeable
 def delete_submission(request, reference):
     submission = _own_submission(request, reference)
-    if not services.changeable_by_participant(submission):
-        return _not_changeable(request, submission)
+    if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
+        return _not_changeable(request, submission, reason)
     if request.method == "POST":
         services.delete_submission(submission, by=Submission.DeletedBy.PARTICIPANT)
         messages.info(request, "Deine Submission wurde gelöscht.")
@@ -251,15 +276,16 @@ def delete_submission(request, reference):
 
 
 @require_http_methods(["GET", "POST"])
+@_refused_as_unchangeable
 def delete_master(request, reference, master_id):
     submission = _own_submission(request, reference)
-    if not services.changeable_by_participant(submission):
-        return _not_changeable(request, submission)
+    if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
+        return _not_changeable(request, submission, reason)
     master = get_object_or_404(
         Master, submission=submission, public_id=master_id, state__in=services.DELETABLE
     )
     if request.method == "POST":
-        services.delete_master(master)
+        services.delete_master(master, by=Submission.DeletedBy.PARTICIPANT)
         messages.info(request, f"Der Master {master.original_name} wurde gelöscht.")
         return redirect("submission", submission.reference)
     return _confirm(
@@ -300,20 +326,18 @@ def revoke_credit(request, reference):
 
 
 @require_http_methods(["GET", "POST"])
+@_refused_as_unchangeable
 def grant_credit(request, reference):
     """Namensnennung erlauben, erstmals oder nach einem Widerruf, bis zum Ende der Aktion
     (Ticket #69)."""
     submission = _own_submission(request, reference)
-    if not services.changeable_by_participant(submission):
-        return _not_changeable(request, submission)
+    if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
+        return _not_changeable(request, submission, reason)
     if submission.publishes_credit:
         return redirect("submission", submission.reference)
     form = CreditForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        try:
-            services.grant_credit(submission, form.cleaned_data["credit_name"])
-        except services.CreditNotAllowed:
-            return _not_changeable(request, submission)
+        services.grant_credit(submission, form.cleaned_data["credit_name"])
         messages.info(request, "Deine Einwilligung zur Namensnennung ist erteilt.")
         return redirect("submission", submission.reference)
     return render(
@@ -333,13 +357,11 @@ def _own_submission(request, reference) -> Submission:
     return get_object_or_404(Submission, reference=reference)
 
 
-def _not_changeable(request, submission):
+def _not_changeable(request, submission, reason):
     """Zurück zur Submission-Seite, wenn Teilnehmende nichts mehr ändern dürfen; sie erklärt die
-    Löschung selbst, das Ende der Aktion sagt die Meldung."""
+    Löschung selbst, sonst sagt die Meldung den Grund."""
     if not submission.is_deleted:
-        messages.info(
-            request, "Die Aktion ist beendet. Deine Submission kannst du nicht mehr ändern."
-        )
+        messages.info(request, reason)
     return redirect("submission", submission.reference)
 
 

@@ -10,7 +10,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from . import access, exposure, services, uploads
+from . import access, exposure, services, uploads, window
 from .models import Master, Submission
 
 
@@ -150,15 +150,15 @@ def change_exposure(request, master):
     back = redirect(
         f"{reverse('submission', args=[master.submission.reference])}#belichtung-{master.public_id}"
     )
-    if not services.exposure_changeable_by_participant(master):
+    try:
+        data = request.POST.dict() if from_form else _json(request)
+        services.change_exposure(master, data, by=Submission.DeletedBy.PARTICIPANT)
+    except window.NotAllowed:
         error = "Die Aktion ist beendet. Belichtungsangaben ändert jetzt nur noch der Betreiber."
         if from_form:
             messages.error(request, error)
             return back
         return JsonResponse({"error": error}, status=403)
-    try:
-        data = request.POST.dict() if from_form else _json(request)
-        services.change_exposure(master, data)
     except (uploads.UploadError, exposure.InvalidInput) as exc:
         if from_form:
             messages.error(request, str(exc))

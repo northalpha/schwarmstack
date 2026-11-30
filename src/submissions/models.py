@@ -1,4 +1,3 @@
-import enum
 import uuid
 from datetime import datetime, timedelta
 
@@ -13,27 +12,6 @@ from .validation import Category
 
 # Löschfrist nach dem endgültigen Export (ADR 0008).
 DELETION_PERIOD = timedelta(days=30)
-
-
-class Phase(enum.Enum):
-    """Zeitfenster der Aktion. Die einzige Stelle, an der Zeiten verglichen werden."""
-
-    BEFORE = "vor Beginn"
-    OPEN = "laufend"
-    GRACE = "in der Nachfrist"
-    CLOSED = "schreibgeschützt"
-
-    @property
-    def accepts_new_submissions(self) -> bool:
-        return self is Phase.OPEN
-
-    @property
-    def allows_changes_by_participants(self) -> bool:
-        """Master löschen und Löschung durch Teilnehmende nur bis zum Ende der Aktion (ADR 0002).
-
-        In der Nachfrist dürfen nur begonnene Uploads noch abschließen.
-        """
-        return self is Phase.OPEN
 
 
 class Campaign(models.Model):
@@ -68,12 +46,6 @@ class Campaign(models.Model):
     def current(cls) -> "Campaign | None":
         return cls.objects.first()
 
-    @classmethod
-    def current_phase(cls) -> Phase:
-        """Phase der Aktion jetzt; ohne eingerichtete Aktion ist alles geschlossen."""
-        campaign = cls.current()
-        return campaign.phase() if campaign else Phase.CLOSED
-
     def clean(self):
         if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
             raise ValidationError({"ends_at": "Das Ende der Aktion muss nach dem Beginn liegen."})
@@ -91,16 +63,6 @@ class Campaign(models.Model):
     def deletes_at(self) -> datetime | None:
         """Ablauf der Löschfrist: 30 Tage nach dem endgültigen Export."""
         return self.exported_at + DELETION_PERIOD if self.exported_at else None
-
-    def phase(self, now: datetime | None = None) -> Phase:
-        now = now or timezone.now()
-        if now < self.starts_at:
-            return Phase.BEFORE
-        if now < self.ends_at:
-            return Phase.OPEN
-        if now < self.closes_at:
-            return Phase.GRACE
-        return Phase.CLOSED
 
 
 class Submission(models.Model):
