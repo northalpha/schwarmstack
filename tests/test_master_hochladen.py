@@ -6,6 +6,7 @@ import pytest
 from django.test import Client
 from uploads_helper import create, finish, send_parts, sign, start, upload
 
+from submissions import uploads
 from submissions.models import Master, Submission
 
 pytestmark = pytest.mark.django_db
@@ -185,6 +186,43 @@ def test_unzulaessige_anfragen_werden_nicht_signiert(client, reference, request_
     body = start(client, reference, size=len(DATA)).json()
     response = sign(client, reference, body["masterId"], key=body["key"], **request_)
     assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("groesse", "hoechste"),
+    [
+        (1, 1),
+        (5 * 1024**2, 1),  # genau ein Teil
+        (5 * 1024**2 + 1, 2),
+        (12 * 1024**2, 3),
+        (100 * 1024**2, 20),
+        (100 * 1024**3, 10_000),  # MAX_PARTS bleibt die Obergrenze
+    ],
+)
+def test_hoechste_teilnummer_folgt_aus_der_angemeldeten_groesse(
+    echte_teilgroesse, groesse, hoechste
+):
+    assert uploads.max_part_number(groesse) == hoechste
+
+
+def test_teilnummer_ueber_der_angemeldeten_groesse_wird_nicht_signiert(
+    client, reference, campaign, echte_teilgroesse
+):
+    campaign.quota = 20 * 1024**2
+    campaign.save()
+    body = start(client, reference, size=12 * 1024**2).json()
+    upload_id = create(client, body["url"])
+
+    def sign_part(number):
+        return sign(
+            client, reference, body["masterId"],
+            method="PUT", key=body["key"], uploadId=upload_id, partNumber=number,
+        )  # fmt: skip
+
+    assert sign_part(3).status_code == 200  # 12 MiB: höchstens drei Teile
+    response = sign_part(4)
+    assert response.status_code == 400
+    assert response.json()["error"] == "Ungültige Teilnummer."
 
 
 def test_manipulierter_link_wird_abgewiesen(client, reference):
