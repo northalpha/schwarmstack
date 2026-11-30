@@ -94,3 +94,20 @@ def test_protokoll_ist_vollstaendig_und_nennt_den_akteur(participant, operator):
     assert "gelöscht (durch Teilnehmende)" in messages[1]
     assert "Widerruf vermerkt" in messages[2]
     assert messages[3] == "Submission gelöscht"
+
+
+def test_foto_loeschen_und_submission_loeschen_stehen_im_protokoll(participant, operator):
+    from django.contrib.admin.models import LogEntry
+
+    clean = photos.clean(io.BytesIO(foto("jpeg")))
+    services.add_photo(participant.submission, clean, consent_given=True)
+    services.delete_photo(participant.submission, actor=PARTICIPANT)
+    services.delete_submission(participant.submission, actor=PARTICIPANT)
+
+    messages = list(
+        LogEntry.objects.order_by("action_time", "pk").values_list("change_message", flat=True)
+    )
+    assert messages[-2:] == [
+        "Equipment-Foto gelöscht (durch Teilnehmende)",
+        "Submission gelöscht (durch Teilnehmende)",
+    ]

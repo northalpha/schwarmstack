@@ -16,6 +16,7 @@ from django.conf import settings
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import FieldDoesNotExist
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -365,8 +366,7 @@ def delete_photo(submission: Submission, *, actor: Actor) -> bool:
     """Foto löschen: Foto und Thumbnail sind sofort weg. Das widerruft die Einwilligung zum
     Foto; sie bleibt mit dem Zeitpunkt des Widerrufs als Nachweis stehen. Teilnehmende nur bis
     zum Ende der Aktion (`NotAllowed`). Gibt zurück, ob es ein Foto gab."""
-    if isinstance(actor, Participant):
-        window.require(Action.PARTICIPANT_CHANGE, submission=submission)
+    _require_change_for_deletion(actor, submission)
     removed = _remove_photo(submission)
     revoked = submission.consents.filter(
         kind=Consent.Kind.EQUIPMENT_PHOTO, revoked_at__isnull=True
@@ -548,7 +548,7 @@ def change_exposure(master: Master, data: dict, *, actor: Actor) -> None:
 def _field_label(name: str) -> str:
     try:
         return str(Master._meta.get_field(name).verbose_name)
-    except Exception:  # kein Modellfeld
+    except FieldDoesNotExist:  # kein Modellfeld
         return name
 
 
