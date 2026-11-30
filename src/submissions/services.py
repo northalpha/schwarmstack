@@ -1,19 +1,22 @@
 """Fachverhalten rund um die Submission: anlegen, Master löschen, Angaben ändern, Löschung,
 Widerruf, Nachtrag.
 
-Admin und Submission-Seite rufen diese Operationen auf; sie selbst kennen keine Anfrage. Ob eine
-Operation jetzt erlaubt ist, entscheidet `window`; die Operationen fragen dort selbst
-(`NotAllowed`).
+Admin, Submission-Seite und API rufen diese Operationen auf; sie selbst kennen keine Anfrage.
+Jede Operation kennt den Akteur (`Participant` oder `Operator`), fragt selbst bei `window`, ob sie
+jetzt erlaubt ist (`NotAllowed`), und schreibt selbst ins Protokoll (Issue #151). Die Aufrufer
+fragen nach, leiten weiter und zeigen das Ergebnis.
 """
 
 import logging
 import uuid
+from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from django.conf import settings
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import FieldDoesNotExist
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -31,6 +34,70 @@ logger = logging.getLogger(__name__)
 _ATTEMPTS = 5
 # Reservierter, nicht anmeldbarer Benutzer für das Protokoll bei Änderungen durch Teilnehmende.
 PARTICIPANT_USERNAME = "teilnehmende"
+
+
+@dataclass(frozen=True)
+class Participant:
+    """Rollenmarke „Teilnehmende“. Bewusst ohne Felder: Teilnehmende haben kein Konto und keinen
+    Token, das Protokoll nennt nie eine Person (ADR 0002)."""
+
+    deleted_by = Submission.DeletedBy.PARTICIPANT
+
+
+@dataclass(frozen=True)
+class Operator:
+    """Eine Betreiberin oder ein Betreiber; `user` steht im Protokoll."""
+
+    user: object
+
+    deleted_by = Submission.DeletedBy.OPERATOR
+
+
+Actor = Participant | Operator
+PARTICIPANT = Participant()
+
+
+def log(actor: Actor, obj, message: str) -> None:
+    """Protokolleintrag zu einer Änderung. Betreiber stehen mit ihrem Konto drin; für Teilnehmende
+    gibt es einen reservierten, gesperrten Benutzer „teilnehmende“ ohne Passwort, der nicht
+    anmeldbar ist (das `LogEntry` verlangt einen Benutzer), und die Meldung nennt sie."""
+    if isinstance(actor, Operator):
+        user = actor.user
+    else:
+        user_model = get_user_model()
+        user, created = user_model.objects.get_or_create(
+            **{user_model.USERNAME_FIELD: PARTICIPANT_USERNAME}, defaults={"is_active": False}
+        )
+        if created:
+            user.set_unusable_password()
+            user.save(update_fields=["password"])
+        message = f"{message} (durch Teilnehmende)"
+    LogEntry.objects.create(
+        user=user,
+        content_type=ContentType.objects.get_for_model(type(obj)),
+        object_id=str(obj.pk),
+        object_repr=str(obj),
+        action_flag=CHANGE,
+        change_message=message,
+    )
+
+
+def master_label(master: Master) -> str:
+    return f"{master.get_channel_display()} {master.original_name}"
+
+
+# Rückfragetexte, die Views und Admin gemeinsam zeigen.
+DELETE_SUBMISSION_QUESTION = (
+    "Alle Master, Angaben und Einwilligungen dieser Submission werden endgültig gelöscht. Es "
+    "bleibt nur die Submission-ID. Die Submission lässt sich nicht wieder öffnen."
+)
+UPLOAD_ABORTED_NOTE = " Der laufende Upload wird abgebrochen."
+
+
+def delete_master_question(master: Master) -> str:
+    return "Dieser Master wird sofort und endgültig gelöscht." + (
+        UPLOAD_ABORTED_NOTE if master.state == Master.State.UPLOADING else ""
+    )
 
 
 def create_submission(
@@ -89,19 +156,21 @@ def create_submission(
 DELETABLE = (Master.State.ACCEPTED, Master.State.UPLOADING)
 
 
-def _require_change(by: Submission.DeletedBy, submission: Submission | None = None) -> None:
+def _require_change(actor: Actor, submission: Submission | None = None) -> None:
     """Teilnehmende ändern nur bis zum Ende der Aktion, Betreiber bis zum endgültigen Export."""
-    if by == Submission.DeletedBy.PARTICIPANT:
+    if isinstance(actor, Participant):
         window.require(Action.PARTICIPANT_CHANGE, submission=submission)
     else:
         window.require(Action.OPERATOR_CORRECT)
 
 
-def delete_master(master: Master, *, by: Submission.DeletedBy) -> None:
+def delete_master(master: Master, *, actor: Actor) -> None:
     """Löscht einen Master durch Teilnehmende oder Betreiber (`NotAllowed`, wenn es nicht
-    mehr geht)."""
-    _require_change(by, master.submission)
+    mehr geht) und vermerkt es im Protokoll."""
+    _require_change(actor, master.submission)
+    label = master_label(master)
     _delete_master(master)
+    log(actor, master.submission, f"Master {label} gelöscht")
 
 
 def _delete_master(master: Master) -> None:
@@ -180,29 +249,8 @@ def change_details(submission: Submission, *, setup_description, credit_name=Non
     if changed:
         submission.save(update_fields=changed)
         details_changed(submission)
-        log_participant_change(submission, "Angaben geändert (durch Teilnehmende)")
+        log(PARTICIPANT, submission, "Angaben geändert")
     return bool(changed)
-
-
-def log_participant_change(submission: Submission, message: str) -> None:
-    """Protokolleintrag für eine Änderung durch Teilnehmende. Das Protokoll (`LogEntry`)
-    verlangt einen Benutzer; Teilnehmende haben kein Konto, deshalb steht ein reservierter,
-    gesperrter Benutzer „teilnehmende“ dafür, ohne Passwort und nicht anmeldbar."""
-    user_model = get_user_model()
-    user, created = user_model.objects.get_or_create(
-        **{user_model.USERNAME_FIELD: PARTICIPANT_USERNAME}, defaults={"is_active": False}
-    )
-    if created:
-        user.set_unusable_password()
-        user.save(update_fields=["password"])
-    LogEntry.objects.create(
-        user=user,
-        content_type=ContentType.objects.get_for_model(Submission),
-        object_id=str(submission.pk),
-        object_repr=str(submission),
-        action_flag=CHANGE,
-        change_message=message,
-    )
 
 
 # -- Equipment-Foto (Ticket #82, ADR 0005) --------------------------------------
@@ -294,11 +342,10 @@ def add_photo(submission: Submission, photo: CleanPhoto, *, consent_given: bool)
             )
         old_keys = _store_photo(submission, photo)
     _delete_quietly(old_keys)
-    log_participant_change(
+    log(
+        PARTICIPANT,
         submission,
-        "Equipment-Foto ersetzt (durch Teilnehmende)"
-        if old_keys
-        else "Equipment-Foto hinzugefügt (durch Teilnehmende)",
+        "Equipment-Foto ersetzt" if old_keys else "Equipment-Foto hinzugefügt",
     )
     return bool(old_keys)
 
@@ -315,34 +362,28 @@ def _remove_photo(submission: Submission) -> bool:
     return True
 
 
-def delete_photo(submission: Submission) -> bool:
+def delete_photo(submission: Submission, *, actor: Actor) -> bool:
     """Foto löschen: Foto und Thumbnail sind sofort weg. Das widerruft die Einwilligung zum
-    Foto; sie bleibt mit dem Zeitpunkt des Widerrufs als Nachweis stehen. Gibt zurück, ob es ein
-    Foto gab."""
+    Foto; sie bleibt mit dem Zeitpunkt des Widerrufs als Nachweis stehen. Teilnehmende nur bis
+    zum Ende der Aktion (`NotAllowed`). Gibt zurück, ob es ein Foto gab."""
+    _require_change_for_deletion(actor, submission)
     removed = _remove_photo(submission)
     revoked = submission.consents.filter(
         kind=Consent.Kind.EQUIPMENT_PHOTO, revoked_at__isnull=True
     ).update(revoked_at=timezone.now())
     if removed or revoked:
         _amendment(submission, "Widerruf der Einwilligung „Equipment-Foto“")
+        log(actor, submission, "Equipment-Foto gelöscht")
     return removed
 
 
-def delete_photo_by_participant(submission: Submission) -> bool:
-    window.require(Action.PARTICIPANT_CHANGE, submission=submission)
-    removed = delete_photo(submission)
-    if removed:
-        log_participant_change(submission, "Equipment-Foto gelöscht (durch Teilnehmende)")
-    return removed
-
-
-def _require_change_for_deletion(by: Submission.DeletedBy, submission: Submission) -> None:
+def _require_change_for_deletion(actor: Actor, submission: Submission) -> None:
     # Betreiber löschen immer; nach dem endgültigen Export ist es ein Nachtrag (ADR 0008).
-    if by == Submission.DeletedBy.PARTICIPANT:
+    if isinstance(actor, Participant):
         window.require(Action.PARTICIPANT_CHANGE, submission=submission)
 
 
-def delete_submission(submission: Submission, *, by: Submission.DeletedBy) -> Submission:
+def delete_submission(submission: Submission, *, actor: Actor) -> Submission:
     """Löschung: löscht alle Master, das Equipment-Foto, Angaben und Einwilligungen samt Widerruf.
 
     Es bleiben die Submission-ID, der Zeitpunkt und wer gelöscht hat. Eine gelöschte
@@ -354,10 +395,10 @@ def delete_submission(submission: Submission, *, by: Submission.DeletedBy) -> Su
         submission = Submission.objects.select_for_update().get(pk=submission.pk)
         if submission.is_deleted:
             return submission
-        _require_change_for_deletion(by, submission)
+        _require_change_for_deletion(actor, submission)
         # Zuerst als gelöscht markieren: Ab hier startet kein neuer Upload mehr.
         submission.deleted_at = timezone.now()
-        submission.deleted_by = by
+        submission.deleted_by = actor.deleted_by
         submission.credit_name = ""
         submission.setup_description = ""
         submission.save()
@@ -368,6 +409,7 @@ def delete_submission(submission: Submission, *, by: Submission.DeletedBy) -> Su
     submission.masters.all().delete()
     _remove_photo(submission)
     _amendment(submission, "Löschung")
+    log(actor, submission, "Submission gelöscht")
     return submission
 
 
@@ -376,7 +418,7 @@ def delete_submission(submission: Submission, *, by: Submission.DeletedBy) -> Su
 REVOCABLE = (Consent.Kind.PUBLISH_CREDIT, Consent.Kind.EQUIPMENT_PHOTO)
 
 
-def revoke(consent: Consent) -> bool:
+def revoke(consent: Consent, *, actor: Actor) -> bool:
     """Widerruf einer Einwilligung: Sie bekommt einen Zeitpunkt und bleibt als Nachweis stehen,
     bis die Submission gelöscht wird (`delete_submission` löscht alle Einwilligungen samt
     Widerruf; danach bleibt allein das Manifest des Exports, ADR 0008). Bei der Namensnennung
@@ -385,7 +427,8 @@ def revoke(consent: Consent) -> bool:
 
     Gibt zurück, ob sich etwas geändert hat: Ein schon vermerkter Widerruf ändert nichts, und
     ebenso wenig eine Einwilligung, die eine Löschung (etwa in einem anderen Tab) schon entfernt
-    hat. Andere Einwilligungen lassen sich nicht widerrufen (`ValueError`).
+    hat. Andere Einwilligungen lassen sich nicht widerrufen (`ValueError`). Teilnehmende widerrufen
+    jederzeit. Ein Widerruf kommt ins Protokoll.
     """
     if consent.kind not in REVOCABLE:
         raise ValueError(
@@ -404,7 +447,9 @@ def revoke(consent: Consent) -> bool:
     if consent.kind == Consent.Kind.PUBLISH_CREDIT:
         # Ohne gültige Einwilligung wird die Namensnennung dabei verworfen.
         details_changed(consent.submission)
-    _amendment(consent.submission, f"Widerruf der Einwilligung „{consent.get_kind_display()}“")
+    name = consent.get_kind_display()
+    _amendment(consent.submission, f"Widerruf der Einwilligung „{name}“")
+    log(actor, consent.submission, f"Widerruf vermerkt: {name}")
     return True
 
 
@@ -458,7 +503,7 @@ def grant_credit(submission: Submission, credit_name: str) -> Consent | None:
     except IntegrityError:  # gleichzeitig erlaubt: je Zweck gilt höchstens eine gültige
         return None
     details_changed(submission)
-    log_participant_change(submission, "Namensnennung erlaubt (durch Teilnehmende)")
+    log(PARTICIPANT, submission, "Namensnennung erlaubt")
     return consent
 
 
@@ -470,7 +515,7 @@ def exposure_visible_to_operator(master: Master) -> bool:
     return master.state == Master.State.ACCEPTED
 
 
-def change_exposure(master: Master, data: dict, *, by: Submission.DeletedBy) -> None:
+def change_exposure(master: Master, data: dict, *, actor: Actor) -> None:
     """Eine Änderung der Belichtungsangaben: einen Vorschlag übernehmen (`accept`), die
     Bedeutung von EXPTIME festlegen (`exptime_meaning`) oder Werte von Hand ändern.
 
@@ -478,7 +523,7 @@ def change_exposure(master: Master, data: dict, *, by: Submission.DeletedBy) -> 
     nicht mehr nach dem endgültigen Export (`NotAllowed`). Ungültige Eingaben werfen
     `exposure.InvalidInput`.
     """
-    _require_change(by, master.submission)
+    _require_change(actor, master.submission)
     if not exposure_visible_to_operator(master):
         raise NotAllowed("Belichtungsangaben gibt es nur für angenommene Master.")
     if "accept" in data:
@@ -491,6 +536,20 @@ def change_exposure(master: Master, data: dict, *, by: Submission.DeletedBy) -> 
         master.save(update_fields=changed)
     if "channel" in changed:  # die Begleitdatei nennt den Kanal
         get_storage().put_json(master.sidecar_key, sidecar(master))
+    if changed:
+        names = ", ".join(_field_label(name) for name in changed)
+        log(
+            actor,
+            master.submission,
+            f"Belichtungsangaben von {master_label(master)} geändert: {names}",
+        )
+
+
+def _field_label(name: str) -> str:
+    try:
+        return str(Master._meta.get_field(name).verbose_name)
+    except FieldDoesNotExist:  # kein Modellfeld
+        return name
 
 
 def backfill_exposure(master: Master) -> None:

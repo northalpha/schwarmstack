@@ -133,6 +133,13 @@ _Avoid_: Index, Übersicht
 Die Zeitspanne nach dem endgültigen Export (30 Tage), nach der Schwarmstack alle Master, Begleitdateien, Equipment-Fotos und Angaben löscht. Danach wird die Installation abgebaut; die Sicherungen laufen nach weiteren 14 Tagen aus.
 _Avoid_: Aufbewahrungsfrist, Retention, Löschfristen (Mehrzahl)
 
+**Akteur** (`Participant`, `Operator`):
+Wer eine Operation an einer Submission auslöst: Teilnehmende oder ein Betreiber. Teilnehmende sind nur eine Rollenmarke ohne Identität (ADR 0002), ein Betreiber trägt sein Konto. Jede Operation kennt den Akteur, prüft das Zeitfenster selbst und schreibt das **Protokoll** selbst; im Protokoll stehen Teilnehmende als „durch Teilnehmende“, ohne Person.
+_Avoid_: Benutzer, Aufrufer
+
+**Protokoll** (`LogEntry`):
+Die Liste aller Änderungen an Submissions und Mastern, im Admin einsehbar. Jeder Eintrag nennt den Betreiber oder „durch Teilnehmende“; vollständig ist es, weil die Operation es schreibt, nicht ihr Aufrufer.
+
 **Nachtrag** (`amended_at`):
 Ein Widerruf oder eine Löschung, die nach dem endgültigen Export eingeht. Der Nachtrag wirkt in Schwarmstack sofort und wird den Betreibern als Änderung am bereits übergebenen Export gemeldet, damit sie ihre Kopien anpassen.
 _Avoid_: Korrektur, Änderung (ohne Bezug)

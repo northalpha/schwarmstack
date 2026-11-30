@@ -14,7 +14,8 @@ src/
 ├── submissions/           # Fachmodul: Aktion, Submission, Master, Einwilligung
 │   ├── models.py
 │   ├── window.py          # Zeitfenster: Stufen der Aktion und Tabelle, was jetzt erlaubt ist (#150)
-│   ├── services.py        # Fachverhalten zur Submission (Details im Modul-Docstring)
+│   ├── services.py        # Fachverhalten zur Submission: Akteur (Participant/Operator), Guard und Protokoll (#151)
+│   ├── delivery.py        # Auslieferung des Equipment-Fotos für Views und Admin
 │   ├── export.py          # Export: Manifest, Download-Liste (aria2c), endgültiger Export
 │   ├── deletion.py        # Löschung nach Ablauf der Löschfrist (manage.py delete_after_export)
 │   ├── privacy.py         # Datenschutzhinweis je Fassung (templates/submissions/datenschutz/)

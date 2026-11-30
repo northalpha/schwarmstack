@@ -115,13 +115,13 @@ def test_widerrufen_laesst_sich_nur_die_namensnennung(participant):
     submission = Submission.objects.get(reference=participant.reference)
     consents = {c.kind: c for c in submission.consents.all()}
 
-    assert services.revoke(consents[Consent.Kind.PUBLISH_CREDIT])
+    assert services.revoke(consents[Consent.Kind.PUBLISH_CREDIT], actor=services.PARTICIPANT)
     submission.refresh_from_db()
     assert not submission.is_deleted
 
     project_use = consents[Consent.Kind.PROJECT_USE]
     with pytest.raises(ValueError):
-        services.revoke(project_use)
+        services.revoke(project_use, actor=services.PARTICIPANT)
     project_use.refresh_from_db()
     assert project_use.revoked_at is None
     submission.refresh_from_db()

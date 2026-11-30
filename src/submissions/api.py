@@ -152,7 +152,7 @@ def change_exposure(request, master):
     )
     try:
         data = request.POST.dict() if from_form else _json(request)
-        services.change_exposure(master, data, by=Submission.DeletedBy.PARTICIPANT)
+        services.change_exposure(master, data, actor=services.PARTICIPANT)
     except window.NotAllowed:
         error = "Die Aktion ist beendet. Belichtungsangaben ändert jetzt nur noch der Betreiber."
         if from_form:

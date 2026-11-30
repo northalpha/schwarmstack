@@ -186,14 +186,14 @@ def test_alte_abgabe_adressen_leiten_dauerhaft_um(participant, old, new):
     assert response["Location"] == "/" + new.format(ref=ref) + "?x=1"
 
 
-def test_loeschung_loescht_auch_widerrufene_einwilligungen(participant):
+def test_loeschung_loescht_auch_widerrufene_einwilligungen(participant, operator):
     """Ein Widerruf bleibt nur bis zur Löschung stehen; danach gibt es in der Datenbank keinen
     Nachweis mehr (Glossar: Widerruf; Nachweis ist allein das Manifest, ADR 0008)."""
     submission = participant.submission
     consent = submission.consents.get(kind=Consent.Kind.PUBLISH_CREDIT)
-    assert services.revoke(consent)
+    assert services.revoke(consent, actor=services.PARTICIPANT)
     assert submission.consents.filter(revoked_at__isnull=False).exists()
 
-    services.delete_submission(submission, by=Submission.DeletedBy.OPERATOR)
+    services.delete_submission(submission, actor=services.Operator(operator))
 
     assert not Consent.objects.filter(submission=submission).exists()
