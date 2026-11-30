@@ -1,0 +1,41 @@
+# Garage als S3-kompatibler Speicher auf demselben Server (ADR 0005, ADR 0011). Kommt zu
+# compose.yaml dazu, wenn die .env diese Zeile enthält:
+#
+#   COMPOSE_FILE=compose.yaml:compose.garage.yaml
+#
+# Der Browser lädt direkt zu Garage hoch, darum bekommt Garage die eigene Adresse
+# s3.<DOMAIN>, die ebenfalls per DNS auf den Server zeigen muss. Layout, Schlüssel und Bucket
+# richtet der Dienst `einrichten` über die Admin-API von Garage ein.
+services:
+  garage:
+    image: dxflrs/garage:v2.5.0
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:?GARAGE_RPC_SECRET fehlt in der .env (openssl rand -hex 32)}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?GARAGE_ADMIN_TOKEN fehlt in der .env (openssl rand -hex 32)}
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - garage_meta:/var/lib/garage/meta
+      - garage_data:/var/lib/garage/data
+    restart: unless-stopped
+
+  einrichten:
+    environment:
+      GARAGE_ADMIN_URL: http://garage:3903
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:?GARAGE_ADMIN_TOKEN fehlt in der .env (openssl rand -hex 32)}
+    depends_on:
+      garage:
+        condition: service_started
+
+  caddy:
+    environment:
+      S3_PROXY: an
+    networks:
+      default:
+        # App und Aufgaben erreichen Garage über dieselbe Adresse wie der Browser. So passt die
+        # Signatur der Links, und es braucht keine Ausnahmen für das Zertifikat.
+        aliases:
+          - s3.${DOMAIN}
+
+volumes:
+  garage_meta:
+  garage_data:

@@ -1,6 +1,15 @@
-# Beide Namen bekommen ihr Zertifikat von Caddy. Mit SCHEMA=http:// (Demo-Modus) gibt es
-# keines. Der Host-Header bleibt beim Weiterreichen an Garage erhalten, sonst passt die
-# Signatur der S3-Links nicht.
+# TLS holt und erneuert Caddy selbst. Der Block für s3.<DOMAIN> gilt nur mit Garage
+# (S3_PROXY=an, gesetzt von compose.garage.yaml). Der Host-Header bleibt beim Weiterreichen an
+# Garage erhalten, sonst passt die Signatur der S3-Links nicht.
+
+(s3-an) {
+	{$SCHEMA}s3.{$DOMAIN} {
+		reverse_proxy garage:3900
+	}
+}
+
+(s3-aus) {
+}
 
 {$SCHEMA}{$DOMAIN} {
 	encode zstd gzip
@@ -20,6 +29,4 @@
 	reverse_proxy app:8000
 }
 
-{$SCHEMA}s3.{$DOMAIN} {
-	reverse_proxy garage:3900
-}
+import s3-{$S3_PROXY:aus}

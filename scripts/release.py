@@ -1,7 +1,7 @@
 """Hilfen für Release-Skill und Release-Workflow (ADR 0011).
 
     uv run python scripts/release.py pruefen 0.2.0     # Version gültig, größer als der letzte Tag
-    uv run python scripts/release.py version 0.2.0     # `version` in pyproject.toml setzen
+    uv run python scripts/release.py version 0.2.0     # Version in pyproject.toml und .env.example
     uv run python scripts/release.py erkennen          # CI: ist der Commit ein Release-Commit?
     uv run python scripts/release.py text 0.2.0        # CI: Abschnitt „## 0.2.0“ aus CHANGELOG.md
 
@@ -18,6 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PYPROJECT = ROOT / "pyproject.toml"
+# Die Vorlage der .env nennt den Image-Tag, der zu diesem Release gehört (#142).
+ENV_EXAMPLE = ROOT / "deploy" / "self-hosting" / ".env.example"
 CHANGELOG = ROOT / "CHANGELOG.md"
 # Stand vor dem ersten Release v0.2.0: Die alten Tags sind gelöscht, 0.1.0 ist kein Release.
 AUSGANG = (0, 1, 0)
@@ -64,6 +66,15 @@ def setze_version(pyproject: Path, version: str) -> None:
     pyproject.write_text(neu)
 
 
+def setze_image_tag(env_example: Path, version: str) -> None:
+    parse(version)
+    text = env_example.read_text()
+    neu, n = re.subn(r"^IMAGE_TAG=.*$", f"IMAGE_TAG=v{version}", text, count=1, flags=re.M)
+    if n != 1:
+        raise ReleaseFehler(f"{env_example.name}: Zeile `IMAGE_TAG=…` nicht gefunden.")
+    env_example.write_text(neu)
+
+
 def release_text(changelog: str, version: str) -> str:
     m = re.search(rf"^## {re.escape(version)}\n(.*?)(?=^## |\Z)", changelog, re.M | re.S)
     if not m or not m[1].strip():
@@ -102,6 +113,7 @@ def main(argv: list[str]) -> int:
                 pruefe_version(version, git_tags())
             case ["version", version]:
                 setze_version(PYPROJECT, version)
+                setze_image_tag(ENV_EXAMPLE, version)
             case ["erkennen"]:
                 version = projekt_version()
                 ist = ist_release(version, git_tags())

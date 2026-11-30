@@ -9,6 +9,7 @@ src/
 │   ├── login_limit.py     # gebremste Anmeldung (Fehlversuche je IP-Hash, höchstens 1 Stunde)
 │   ├── security_headers.py # Middleware: strenger CSP, X-Frame-Options, Permissions-Policy (#122)
 │   ├── notices.py         # Betriebsmeldungen per Mail an die Betreiber (ADR 0007)
+│   ├── management/commands/einrichten.py  # Einrichtung beim Start: migrieren, Garage, Bucket-CORS, erstes Konto (#142)
 │   └── staticfiles.py     # WhiteNoise-Storage
 ├── submissions/           # Fachmodul: Aktion, Submission, Master, Einwilligung
 │   ├── models.py
@@ -28,7 +29,7 @@ src/
 │   └── management/commands/  # campaign.py: die Aktion anlegen/ändern;
 │                             # backfill_exposure.py: Belichtungsangaben für Altbestand lesen
 │                             # delete_after_export.py: Löschung nach Ablauf der Löschfrist
-└── storage/               # Speicher-Modul: Protokoll in __init__.py, Adapter local.py und s3.py;
+└── storage/               # Speicher-Modul: Protokoll in __init__.py, Adapter local.py und s3.py, garage.py (Garage einrichten per Admin-API);
                            # local_views.py bildet für Uppy S3 nach (nur lokaler Speicher)
 tests/
 ├── conftest.py, settings_test.py
@@ -39,8 +40,9 @@ tests/
 ├── photo_files.py         # erzeugt Equipment-Fotos mit allen Metadaten je Format
 └── e2e/                   # E2E-Test im echten Browser gegen Garage
 deploy/                    # Compose, Caddy, Skripte für Host und Deploy (docs/betrieb/deployment.md)
-└── self-hosting/          # Self-Hosting: compose.yaml (App, Caddy, Garage), setup.sh (docs/betrieb/self-hosting.md)
-scripts/                   # pruefen.sh (alle Prüfungen wie CI), ausnahmen.py (liest `sicherheit-ausnahmen.toml` im Repo-Root: Ausnahmen für Sicherheitsfunde, ADR 0012; `.github/`: Workflows, dependabot.yml, zizmor.yml), installer-test.sh (Installer-Test), garage.sh, glossar.py, changelog.py, codeql.sh (CodeQL lokal wie der CI-Job, ~20 s; Ausnahmen mit Begründung in `codeql-ausnahmen.toml` im Repo-Root);
+├── self-hosting/          # Self-Hosting ohne Skript: compose.yaml (App, Caddy, einrichten), compose.garage.yaml, .env.example (docs/betrieb/self-hosting.md)
+└── demo/                  # Demo-Modus: compose.yaml (App, Caddy, Garage), setup.sh --lokal
+scripts/                   # pruefen.sh (alle Prüfungen wie CI), ausnahmen.py (liest `sicherheit-ausnahmen.toml` im Repo-Root: Ausnahmen für Sicherheitsfunde, ADR 0012; `.github/`: Workflows, dependabot.yml, zizmor.yml), self-hosting-test.sh und demo-test.sh (Installer-Test, CI-Job `installer`), garage.sh, glossar.py, changelog.py, codeql.sh (CodeQL lokal wie der CI-Job, ~20 s; Ausnahmen mit Begründung in `codeql-ausnahmen.toml` im Repo-Root);
                            # release.py + image-pruefen.sh: Release-Hilfen (Skill /release, release.yml); image-pruefen.sh prüft auch die Fotobereinigung im Image (image_foto_pruefen.py, ADR 0014);
                            # header_prototyp.py: Wegwerf-Prototyp, zeigt Header roh (Issue #49)
 ```

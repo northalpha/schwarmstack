@@ -1,27 +1,30 @@
 #!/usr/bin/env bash
-# Richtet Schwarmstack für das Self-Hosting ein und startet es (ADR 0011).
+# Demo-Modus: richtet Schwarmstack zum Ausprobieren ein und startet es (ADR 0011).
 #
-#   git clone --branch vX.Y.Z <repo> && cd schwarmstack/deploy/self-hosting && ./setup.sh
-#   ./setup.sh --lokal    # Demo-Modus auf localhost, ohne Zertifikat, nur zum Ausprobieren
+#   git clone --branch vX.Y.Z <repo> && cd schwarmstack/deploy/demo && ./setup.sh --lokal
+#
+# Das Self-Hosting mit Zertifikat läuft ohne dieses Skript: `.env` ausfüllen und
+# `docker compose up -d` in deploy/self-hosting/ (docs/betrieb/self-hosting.md). Der Aufruf
+# ohne --lokal bleibt hier vorerst erhalten, bis der Demo-Modus neu geregelt ist (#142).
 #
 # Das Skript fragt, was es nicht schon weiß, erzeugt alle Geheimnisse selbst und schreibt die
 # .env. Es läuft auch ohne Rückfragen, wenn alle Werte als Umgebungsvariablen gesetzt sind
 # (Liste in .env.example), und lässt sich beliebig oft wiederholen: Geheimnisse, Daten, Aktion
-# und Betreiber-Konto bleiben, wie sie sind. Ein Versionswechsel ist
-# `git fetch --tags && git checkout vX.Y.Z && ./setup.sh`.
+# und Betreiber-Konto bleiben, wie sie sind. Das Image baut das Skript aus diesem Checkout
+# (Dockerfile im Repo-Root), jeder Stand läuft also ohne Release-Tag und ohne Registry; der
+# erste Start braucht dafür ein, zwei Minuten. Ein Stand-Wechsel ist `git pull && ./setup.sh`.
 #
 # Läuft unter Linux und auf dem Mac (macOS mit Apple Silicon, Docker Desktop oder OrbStack): nur
 # POSIX-Werkzeuge mit Optionen, die auch die BSD-Varianten kennen, und bash 3.2 (Standard auf dem Mac).
 # Der echte Betrieb mit Zertifikat ist für einen Linux-Server gedacht, auf dem Mac gilt --lokal.
 #
 # Nur für Entwicklung und den Installer-Test der CI:
-#   IMAGE_TAG=<tag>  nimmt dieses Image statt der Version aus pyproject.toml (kein Tag nötig)
-#   IMAGE=<name>     nimmt ein anderes Image (z. B. ein lokal gebautes)
+#   IMAGE=<name>     nimmt dieses fertige Image statt eines aus dem Checkout gebauten
+#   IMAGE_TAG=<tag>  Tag dazu (Standard: lokal)
 #   DNS_PRUEFEN=nein überspringt die Prüfung der DNS-Einträge
 set -euo pipefail
 
 cd "$(dirname "$0")"
-wurzel=$(cd ../.. && pwd)
 
 fehler() { echo "Fehler: $*" >&2; exit 1; }
 schritt() { echo "==> $*"; }
@@ -38,20 +41,11 @@ for arg in "$@"; do
   esac
 done
 
-# --- Version ----------------------------------------------------------------------------------
-version=$(grep -m1 '^version = "' "$wurzel/pyproject.toml" || true)
-version=${version#version = \"}
-version=${version%\"}
-[[ -n $version ]] || fehler "Keine Version in pyproject.toml gefunden."
-if [[ -z ${IMAGE_TAG:-} ]]; then
-  tag=$(git -C "$wurzel" describe --exact-match --tags HEAD 2>/dev/null || true)
-  if [[ $tag != "v$version" ]]; then
-    fehler "Dieser Stand ist kein Release (Tag ${tag:-keiner}, erwartet v$version). Für den main-Zweig" \
-      "gibt es kein veröffentlichtes Image. Erst auf einen Release wechseln:" \
-      "git fetch --tags && git checkout vX.Y.Z"
-  fi
-  IMAGE_TAG=v$version
-fi
+# --- Image -------------------------------------------------------------------------------------
+# Ohne IMAGE baut `docker compose build` das Image aus diesem Checkout (Name schwarmstack-demo).
+bauen=
+[[ -n ${IMAGE:-} ]] || bauen=1
+IMAGE_TAG=${IMAGE_TAG:-lokal}
 
 # --- .env lesen und Werte sammeln -------------------------------------------------------------
 # Aus der .env stammt, was ein früherer Lauf schon festgelegt hat; eine gesetzte Umgebungs-
@@ -167,7 +161,7 @@ elif [[ -z $lokal && ${DNS_PRUEFEN:-ja} != nein ]]; then
 fi
 
 for programm in docker curl; do
-  command -v "$programm" >/dev/null || fehler "$programm fehlt. Siehe docs/betrieb/self-hosting.md."
+  command -v "$programm" >/dev/null || fehler "$programm fehlt. Siehe docs/betrieb/self-hosting.md (Demo-Modus)."
 done
 docker compose version >/dev/null 2>&1 || fehler "Docker Compose (Plugin) fehlt."
 docker info >/dev/null 2>&1 || fehler "Docker antwortet nicht. Läuft der Dienst (auf dem Mac: Docker Desktop oder OrbStack gestartet?), und darf dieser Benutzer ihn nutzen?"
@@ -262,6 +256,11 @@ ersetzen .env "$temp"
 dc() { docker compose "$@"; }
 garage() { dc exec -T -e RUST_LOG=warn garage /garage "$@" </dev/null; }
 
+if [[ -n $bauen ]]; then
+  schritt "Image aus diesem Checkout bauen (beim ersten Mal ein, zwei Minuten)"
+  dc build app
+fi
+
 schritt "Speicher (Garage) starten"
 dc up --detach garage
 for _ in $(seq 1 50); do
@@ -353,7 +352,12 @@ echo "  Admin:          $PUBLIC_ORIGIN/$ADMIN_PATH/"
 echo "  Speicher:       $S3_ENDPOINT_URL (Bucket $S3_BUCKET)"
 if [[ -n $neues_passwort ]]; then
   echo
-  echo "Erstes Betreiber-Konto: $ADMIN_USER, Passwort: $neues_passwort"
+  echo "=============================================================================="
+  echo " ANMELDUNG IM ADMIN"
+  echo "   Benutzername: $ADMIN_USER   (nicht \"admin\")"
+  echo "   Passwort:     $neues_passwort"
+  echo "   Adresse:      $PUBLIC_ORIGIN/$ADMIN_PATH/"
+  echo "=============================================================================="
   echo "Das Passwort steht nur hier. Ändern:"
   echo "  docker compose exec app python manage.py changepassword $ADMIN_USER"
 fi

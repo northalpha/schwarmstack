@@ -42,7 +42,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
 
   # Der Installer-Test läuft nur, wenn sich etwas am Self-Hosting ändert (deploy/, also auch
-  # setup.sh) oder am Dockerfile, denn der Test baut das Image selbst (ADR 0014); der
+  # compose.yaml, setup.sh) oder am Dockerfile, denn der Test baut das Image selbst (ADR 0014); der
   # Release-Workflow ruft installer.yml selbst auf (ADR 0011).
   aenderungen:
     if: github.event_name != 'workflow_dispatch'
@@ -62,7 +62,7 @@ jobs:
           if ! git cat-file -e "$BASIS^{commit}" 2>/dev/null; then
             echo "installer=true" >> "$GITHUB_OUTPUT"
           elif git diff --name-only "$BASIS" "$GITHUB_SHA" \
-            | grep -qE '^(deploy/|Dockerfile$|scripts/installer-test\.sh$|\.github/workflows/installer\.yml$)'; then
+            | grep -qE '^(deploy/|Dockerfile$|scripts/(self-hosting|demo)-test\.sh$|\.github/workflows/installer\.yml$)'; then
             echo "installer=true" >> "$GITHUB_OUTPUT"
           else
             echo "installer=false" >> "$GITHUB_OUTPUT"

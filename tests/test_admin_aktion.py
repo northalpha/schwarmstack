@@ -25,11 +25,36 @@ def save(client, campaign, **changes):
     return client.post(url(campaign), change_form_data(form, **changes))
 
 
-def test_aktion_weder_anlegen_noch_loeschen(operator_client, campaign):
+def test_aktion_nicht_loeschen_und_nicht_zweimal_anlegen(operator_client, campaign):
     assert operator_client.get(f"{ADMIN}submissions/campaign/add/").status_code == 403
     assert (
         operator_client.get(f"{ADMIN}submissions/campaign/{campaign.pk}/delete/").status_code == 403
     )
+
+
+def test_aktion_anlegen_solange_es_keine_gibt(operator_client):
+    """Ohne Aktion legen die Betreiber sie im Admin an (#142), es gibt keine Umgebungsvariablen."""
+    add = f"{ADMIN}submissions/campaign/add/"
+    form = operator_client.get(add)
+    assert form.status_code == 200
+    now = timezone.now()
+    data = {
+        "object_name": "M 101",
+        "starts_at_0": (now + timedelta(days=1)).strftime("%d.%m.%Y"),
+        "starts_at_1": "20:00:00",
+        "ends_at_0": (now + timedelta(days=30)).strftime("%d.%m.%Y"),
+        "ends_at_1": "20:00:00",
+        "grace_period": "06:00:00",
+        "quota": "5",
+        "global_cap": "100",
+        "max_master_size": "500",
+    }
+    response = operator_client.post(add, data)
+    assert response.status_code == 302, response.context["adminform"].form.errors
+    campaign = Campaign.objects.get()
+    assert campaign.object_name == "M 101"
+    assert campaign.quota == 5 * GIB
+    assert operator_client.get(add).status_code == 403
 
 
 def test_liste_fuehrt_zur_einen_aktion(operator_client, campaign):

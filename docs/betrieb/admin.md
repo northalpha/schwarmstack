@@ -30,8 +30,8 @@ Lokal ohne Docker: `uv run python src/manage.py createsuperuser`.
 - **Aktion**: Ende, Nachfrist, Quote, Gesamtgrenze und Höchstgröße ändern. Objekt und Beginn sind
   ab dem Start gesperrt; die Gesamtgrenze darf nicht unter die aktuelle Belegung sinken. Quote
   und Gesamtgrenze stehen in GiB, die Höchstgröße je Master in MiB, wie bei `manage.py campaign`
-  (Komma oder Punkt, z. B. `1,5`). Anlegen und Löschen gehen nur per `manage.py campaign` bzw.
-  gar nicht (ADR 0004).
+  (Komma oder Punkt, z. B. `1,5`). Anlegen geht im Admin, solange es noch keine Aktion gibt, oder per `manage.py campaign`;
+  Löschen geht nicht (ADR 0004).
 - **Submissions**: suchen nach Submission-ID oder Namensnennung, Namensnennung und Setup ändern
   (auch nach dem Ende der Aktion), einzelne Master löschen, Submission löschen, Widerruf der
   Namensnennung vermerken. Eine Namensnennung gibt es nur mit gültiger Einwilligung zur
