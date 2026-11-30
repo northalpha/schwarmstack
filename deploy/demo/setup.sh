@@ -352,7 +352,12 @@ echo "  Admin:          $PUBLIC_ORIGIN/$ADMIN_PATH/"
 echo "  Speicher:       $S3_ENDPOINT_URL (Bucket $S3_BUCKET)"
 if [[ -n $neues_passwort ]]; then
   echo
-  echo "Erstes Betreiber-Konto: $ADMIN_USER, Passwort: $neues_passwort"
+  echo "=============================================================================="
+  echo " ANMELDUNG IM ADMIN"
+  echo "   Benutzername: $ADMIN_USER   (nicht \"admin\")"
+  echo "   Passwort:     $neues_passwort"
+  echo "   Adresse:      $PUBLIC_ORIGIN/$ADMIN_PATH/"
+  echo "=============================================================================="
   echo "Das Passwort steht nur hier. Ändern:"
   echo "  docker compose exec app python manage.py changepassword $ADMIN_USER"
 fi

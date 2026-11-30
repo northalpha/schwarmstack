@@ -49,7 +49,7 @@ Der Dienst `einrichten` läuft dabei zuerst und beendet sich wieder. Er migriert
 
 **Aktion anlegen:** Im Admin unter „Aktion“ (Objekt, Zeitraum und Grenzen). Das geht nur, solange es noch keine gibt (ADR 0004); bis dahin zeigt die Teilnahmeseite „noch nicht bereit“.
 
-**Betreiber-Konto:** Es entsteht aus `ADMIN_USER`, `ADMIN_EMAIL` und `ADMIN_PASSWORD`. Danach ändern diese Werte nichts mehr. Das Passwort steht im Klartext in der `.env`; nach dem ersten Start die Zeile `ADMIN_PASSWORD` löschen und das Passwort im Admin ändern. (Eine bessere Lösung steht noch aus, #142.) Weitere Konten: [`admin.md`](admin.md).
+**Betreiber-Konto:** Es entsteht aus `ADMIN_USER`, `ADMIN_EMAIL` und `ADMIN_PASSWORD`. Danach ändern diese Werte nichts mehr. `ADMIN_USER` ist in der Vorlage `betreiber`, nicht `admin`; so heißt auch der Benutzername bei der Anmeldung. Das Passwort steht im Klartext in der `.env`; nach dem ersten Start die Zeile `ADMIN_PASSWORD` löschen und das Passwort im Admin ändern. (Eine bessere Lösung steht noch aus, #142.) Weitere Konten: [`admin.md`](admin.md).
 
 ### Speicher: externes S3 oder Garage
 
@@ -152,7 +152,7 @@ git clone https://github.com/northalpha/schwarmstack.git
 cd schwarmstack/deploy/demo && ./setup.sh --lokal
 ```
 
-Das Skript läuft mit der bash 3.2 des Macs. Am Ende nennt es die Adressen: die Teilnahmeseite unter <http://localhost/> und den Speicher unter `http://s3.localhost`. Der Browser lädt direkt zu diesem Namen hoch. Chrome, Firefox und Safari lösen `*.localhost` selbst auf, bei anderen Programmen kann der Name unbekannt sein. Das Passwort des Betreiber-Kontos steht nur in der Ausgabe von `setup.sh`.
+Das Skript läuft mit der bash 3.2 des Macs. Am Ende nennt es die Adressen: die Teilnahmeseite unter <http://localhost/> und den Speicher unter `http://s3.localhost`. Der Browser lädt direkt zu diesem Namen hoch. Chrome, Firefox und Safari lösen `*.localhost` selbst auf, bei anderen Programmen kann der Name unbekannt sein. Am Ende steht in einem Kasten die Anmeldung im Admin: Der Benutzername ist **`betreiber`** (nicht `admin`), das Passwort steht nur in dieser Ausgabe von `setup.sh`.
 
 Aufräumen, wenn alles wieder weg soll:
 
