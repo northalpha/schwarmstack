@@ -1,0 +1,1 @@
+- Upload (#135, #38): `sign` signiert nur noch Teilnummern, die zur angemeldeten Größe passen (höchstens `ceil(Größe / 5 MiB)`, mindestens 1, höchstens 10 000). Warum: Wer wenig anmeldete, konnte vorher Links für beliebige Teilnummern bis 10 000 bekommen. Die Größe je Teil begrenzt das nicht; das prüft ein eigener Spike.

@@ -27,11 +27,14 @@ EXTENSIONS = {".xisf": ".xisf", ".fits": ".fits", ".fit": ".fits", ".fts": ".fit
 log = logging.getLogger(__name__)
 
 MAX_PARTS = 10_000
+# Jeder Teil außer dem letzten ist mindestens so groß (S3 verlangt es). Daraus folgt, wie viele
+# Teile eine angemeldete Größe höchstens braucht, egal welche Teilgröße der Browser wählt.
+MIN_PART_SIZE = 5 * 1024 * 1024
 _SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
 # Nach dieser Zeit gilt ein nie abgeschlossener Upload als aufgegeben (wie die Lifecycle-Regel).
 STALE_AFTER = timedelta(days=7)
 # So lange nach der letzten Anfrage läuft ein Upload vielleicht noch (Teile sind mindestens
-# 5 MiB groß, über eine langsame Leitung dauert einer ein paar Minuten).
+# MIN_PART_SIZE groß, über eine langsame Leitung dauert einer ein paar Minuten).
 ACTIVE_WITHIN = timedelta(minutes=5)
 
 
@@ -228,6 +231,11 @@ def abort_multipart(master: Master) -> None:
         log.info("Multipart-Upload war schon weg: %s", master.public_id)
 
 
+def max_part_number(declared_size: int) -> int:
+    """Höchste Teilnummer, die zu einer angemeldeten Größe gehören kann (#135)."""
+    return min(MAX_PARTS, max(1, -(-declared_size // MIN_PART_SIZE)))
+
+
 def sign(master: Master, *, method, key, upload_id=None, part_number=None) -> str:
     """Signiert eine S3-Anfrage des Browsers, wenn sie zu diesem Master passt."""
     _require_phase(window.Action.CONTINUE_UPLOAD)
@@ -244,7 +252,7 @@ def sign(master: Master, *, method, key, upload_id=None, part_number=None) -> st
         if (
             isinstance(part_number, bool)
             or not isinstance(part_number, int)
-            or not 1 <= part_number <= MAX_PARTS
+            or not 1 <= part_number <= max_part_number(master.declared_size)
         ):
             raise UploadError("Ungültige Teilnummer.")
     elif method in {"GET", "POST", "DELETE"}:
