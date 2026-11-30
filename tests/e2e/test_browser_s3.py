@@ -157,7 +157,11 @@ def test_nach_neuladen_unterbrochenen_upload_abbrechen(
         pytest.fail(f"Nur {len(hanging)} von {held} Anfragen hängen")
     page.unroute_all(behavior="ignoreErrors")
     page.reload()
-    assert Master.objects.get().state == Master.State.UPLOADING
+    # Der Upload ist noch unfertig: Das ist die Voraussetzung des ganzen Tests.
+    master = Master.objects.get()
+    assert master.state == Master.State.UPLOADING, (
+        f"Master ist {master.state}, {len(hanging)} hängen"
+    )
 
     # Eben noch aktiv: Abbrechen fragt nach, ob er nicht in einem anderen Fenster läuft.
     dialogs = []
