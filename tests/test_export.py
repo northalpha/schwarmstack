@@ -7,6 +7,7 @@ from admin_helper import ADMIN, log_messages
 from django.utils import timezone
 from files import fits, xisf
 
+from submissions import services
 from submissions.models import Campaign, Consent
 
 pytestmark = pytest.mark.django_db
@@ -66,8 +67,7 @@ def test_manifest_enthaelt_alle_einwilligungen_mit_textversion_und_widerruf(
     operator_client, participant, campaign, settings
 ):
     publish = participant.submission.consents.get(kind=Consent.Kind.PUBLISH_CREDIT)
-    publish.revoked_at = timezone.now()
-    publish.save()
+    services.revoke(publish, actor=services.PARTICIPANT)
     entry = by_reference(manifest(operator_client, campaign))[participant.reference]
 
     consents = {c["kind"]: c for c in entry["consents"]}

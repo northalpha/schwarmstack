@@ -69,10 +69,10 @@ def test_namensnennung_darf_mit_einwilligung_nicht_leer_sein(participant):
 
 
 def test_ohne_einwilligung_laesst_sich_keine_namensnennung_aendern(participant):
-    Consent.objects.filter(submission=participant.submission, kind="publish_credit").update(
-        revoked_at=timezone.now()
+    services.revoke(
+        participant.submission.consents.get(kind=Consent.Kind.PUBLISH_CREDIT),
+        actor=services.PARTICIPANT,
     )
-    services.details_changed(participant.submission)
     content = participant.client.get(change_url(participant)).content.decode()
     assert 'name="credit_name"' not in content
     participant.client.post(

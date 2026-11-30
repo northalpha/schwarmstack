@@ -100,10 +100,10 @@ def test_begleitdatei_ohne_einwilligung_hat_keine_namensnennung(
 def test_begleitdatei_nach_widerruf_hat_keine_namensnennung(
     client, campaign, valid_form, storage_dir
 ):
-    """Auch wenn die Namensnennung noch in der Datenbank stünde: ohne gültige Einwilligung nie."""
+    """Der Widerruf löscht die Namensnennung; spätere Begleitdateien nennen nichts."""
     client.post("/", valid_form)
     submission = Submission.objects.get()
-    submission.consents.filter(kind="publish_credit").update(revoked_at=submission.created_at)
+    services.revoke(submission.consents.get(kind="publish_credit"), actor=services.PARTICIPANT)
     response = upload(client, submission.reference, fits())
     master = Master.objects.get(public_id=response.json()["masterId"])
     assert sidecar(storage_dir, master)["credit_name"] is None

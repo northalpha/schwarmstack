@@ -339,12 +339,13 @@ def _check_duplicates(master: Master) -> validation.Result:
 def sidecar(master: Master) -> dict:
     """Angaben neben dem Master, damit die Zuordnung ohne Datenbank rekonstruierbar ist.
 
-    Die Namensnennung steht nur bei gültiger Einwilligung zur Namensnennung darin.
+    Die Namensnennung steht darin, wie sie an der Submission steht: Sie gibt es nur mit gültiger
+    Einwilligung (`services.update_details`), die Begleitdatei fragt nicht noch einmal nach.
     """
     submission = master.submission
     return {
         "reference": submission.reference,
-        "credit_name": (submission.credit_name or None) if submission.publishes_credit else None,
+        "credit_name": submission.credit_name or None,
         "channel": master.channel,
         "original_name": master.original_name,
         "size": master.size,
