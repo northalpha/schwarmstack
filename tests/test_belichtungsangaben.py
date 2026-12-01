@@ -308,3 +308,44 @@ def test_widerspruch_verschwindet_nach_korrektur_von_hand(participant):
 
     response = participant.save_exposure(master, telescope="RedCat 51")
     assert "Header widersprüchlich" not in response.json()["html"]
+
+
+PIXINSIGHT_VERLAUF = (
+    '<?xml version="1.0" encoding="UTF-8"?><xpsm version="1.0">'
+    '<instance class="ImageCalibration" id="ImageCalibration">'
+    '<parameter id="numberOfImages" value="3"/></instance>'
+    '<instance class="FastIntegration" id="FastIntegration">'
+    '<parameter id="numberOfImages" value="276"/>'
+    '<parameter id="integrationImageId" value="FastIntegrationMaster_276"/></instance></xpsm>'
+)
+
+
+def test_pixinsight_master_liefert_zeit_je_bild_und_anzahl_aus_dem_verlauf(participant):
+    master = participant.upload(
+        xisf(
+            fits_keywords=[("EXPTIME", "45.000", "")],
+            properties=[
+                ("Instrument:FrameExposureTime", "Float32", "45"),
+                ("PixInsight:ProcessingHistory", "String", PIXINSIGHT_VERLAUF),
+            ],
+            metadata=[("XISF:CreatorApplication", "String", "PixInsight 1.9")],
+        ),
+        filename="l.xisf",
+    )
+
+    assert (master.exposure_per_light, master.exposure_per_light_source) == (45, "header")
+    assert (master.light_count, master.light_count_source) == (276, "header")
+    assert master.total_exposure is None
+    assert master.header_exptime is None  # EXPTIME muss nicht gedeutet werden
+    assert "12420 s, berechnet aus 45 s × 276." in participant.page()
+
+
+def test_kaputter_oder_fehlender_verlauf_ergibt_keine_anzahl(participant):
+    master = participant.upload(
+        xisf(
+            properties=[("PixInsight:ProcessingHistory", "String", "<xpsm><instance class=")],
+        ),
+        filename="l.xisf",
+    )
+
+    assert master.light_count is None
