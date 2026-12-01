@@ -57,6 +57,10 @@ Standard ist ein **externer S3-Dienst**. Bucket und Schlüssel legt man dort an,
 
 **Garage** auf demselben Server braucht keinen Anbieter, dafür einen zweiten DNS-Eintrag `s3.<DOMAIN>` (der Browser lädt direkt zu Garage hoch, Caddy holt auch dafür ein Zertifikat). In der `.env` den Abschnitt „Garage“ einkommentieren: `COMPOSE_FILE=compose.yaml:compose.garage.yaml` nimmt die zweite Compose-Datei dazu, `GARAGE_RPC_SECRET` und `GARAGE_ADMIN_TOKEN` sind Zufallswerte. Als `S3_ACCESS_KEY_ID` taugt `GK` mit 24 Hexzeichen, als `S3_SECRET_ACCESS_KEY` 64 Hexzeichen; Layout, Schlüssel und Bucket legt `einrichten` über die Admin-API von Garage an, sonst ist nichts zu tun. Die Master liegen dann im Docker-Volume `schwarmstack_garage_data`.
 
+## Aussehen anpassen
+
+Farben, Name, Logo, Schriften und eigene Templates ohne eigenes Image: [`theming.md`](theming.md). Dafür liegt ein optionaler Ordner `theme/` neben der `compose.yaml`.
+
 ## Wiederholen und Versionswechsel
 
 `docker compose up -d` darf beliebig oft laufen, und `einrichten` ändert beim zweiten Mal nichts: Datenbank, Geheimnisse und Konten bleiben. Ein Versionswechsel ist: die neuen Dateien des Release holen (ZIP oder Checkout), die eigene `.env` behalten, in ihr `IMAGE_TAG` auf den neuen Tag setzen (die neue `.env.example` zeigt, ob Einstellungen dazugekommen sind), dann:

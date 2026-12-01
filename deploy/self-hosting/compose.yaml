@@ -40,6 +40,9 @@ x-app: &app
   volumes:
     # SQLite auf der lokalen Platte (ADR 0006); das Volume übernimmt den Besitzer aus dem Image.
     - app_data:/data
+    # Optional: eigenes Aussehen (theme.css, Logo, Schriften, Templates), siehe docs/betrieb/theming.md.
+    # Fehlt der Ordner, legt Docker ihn leer an; die Seite sieht dann aus wie im Image.
+    - ./theme:/data/theme:ro
 
 services:
   # Einmalig je Start: migrieren, Bucket und CORS, erstes Betreiber-Konto (manage.py einrichten).

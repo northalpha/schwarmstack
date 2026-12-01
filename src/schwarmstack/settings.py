@@ -59,10 +59,20 @@ MIDDLEWARE = [
 ROOT_URLCONF = "schwarmstack.urls"
 WSGI_APPLICATION = "schwarmstack.wsgi.application"
 
+# Aussehen anpassen (ADR 0016, schwarmstack/theme.py): Farben und Name aus der Umgebung, dazu ein
+# Ordner mit theme.css, Logo, Schriften und eigenen Templates. Beides ist optional.
+THEME_DIR = Path(os.environ.get("THEME_DIR", DATA_DIR / "theme"))
+THEME_NAME = os.environ.get("THEME_NAME", "").strip()
+THEME_ACCENT = os.environ.get("THEME_ACCENT", "").strip()
+THEME_BG = os.environ.get("THEME_BG", "").strip()
+THEME_FG = os.environ.get("THEME_FG", "").strip()
+THEME_MUTED = os.environ.get("THEME_MUTED", "").strip()
+
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        # Der Theme-Ordner steht vor den Templates der App und ersetzt sie bei gleichem Namen.
+        "DIRS": [THEME_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -70,6 +80,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "schwarmstack.version.context",
+                "schwarmstack.theme.context",
             ]
         },
     }

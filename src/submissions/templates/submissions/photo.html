@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Equipment-Foto {% if form.replaces %}ersetzen{% else %}hinzufügen{% endif %} – Schwarmstack{% endblock %}
+{% block title %}Equipment-Foto {% if form.replaces %}ersetzen{% else %}hinzufügen{% endif %} – {{ theme.name }}{% endblock %}
 {% block content %}
 <h1>Equipment-Foto {% if form.replaces %}ersetzen{% else %}hinzufügen (freiwillig){% endif %}</h1>
 <p>Submission <strong>{{ submission.reference }}</strong></p>

@@ -182,6 +182,10 @@ _Avoid_: Kopie, doppelter Upload
 Schwarmstack auf eigener Hardware betreiben, egal wo: App und Caddy per `docker compose up` und ausgefüllter `.env` aus `deploy/self-hosting/`, mit Zertifikat, ohne Skript und ohne GitHub-Deployment (ADR 0011). Der Speicher ist ein externer S3-Dienst oder Garage auf demselben Server. Gedacht für andere Betreiber; wie die DZVF-Instanz ausgerollt wird, steht in `docs/betrieb/deployment.md`.
 _Avoid_: Selbstbetrieb, Eigenbetrieb
 
+**Theme** (`THEME_*`, `THEME_DIR`):
+Das Aussehen einer Instanz, das Betreiber ohne eigenes Image ändern: Farben und Name aus der `.env`, ein Ordner mit `theme.css`, Logo, Schriften und eigenen Templates (ADR 0016, `docs/betrieb/theming.md`). Ohne Angaben sieht die Seite aus wie im Image.
+_Avoid_: Skin, Look, Design (für den Ordner)
+
 **Demo-Modus** (`--lokal`):
 Der Weg, Schwarmstack nur auszuprobieren (`deploy/demo/setup.sh --lokal`): alles auf `localhost`, ohne Zertifikat, mit Demo-Angaben, nur zum Ausprobieren und nicht für Teilnehmerdaten. Eine Betriebsart des Self-Hostings, kein eigener Betrieb. Wer es ausprobiert, bekommt keinen Rollennamen: Es ist eine Person, die Schwarmstack ausprobiert, und kein Fachbegriff.
 _Avoid_: Probemodus, Probierer, Testmodus

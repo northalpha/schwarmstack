@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Schwarmstack{% endblock %}</title>
+  <title>{% block title %}{{ theme.name }}{% endblock %}</title>
   <link rel="icon" href="{% static 'schwarmstack/favicon.svg' %}" type="image/svg+xml">
-  <link rel="stylesheet" href="{% static 'schwarmstack/site.css' %}">
+  <link rel="stylesheet" href="{% static 'schwarmstack/site.css' %}">{% if theme.tokens_url %}
+  <link rel="stylesheet" href="{{ theme.tokens_url }}">{% endif %}{% if theme.css_url %}
+  <link rel="stylesheet" href="{{ theme.css_url }}">{% endif %}{% block head %}{% endblock %}
 </head>
 <body>
-  <header class="top"><p class="brand"><img src="{% static 'schwarmstack/mark.svg' %}" alt="" width="30" height="30">Schwarmstack</p></header>
+  {% block header %}<header class="top"><p class="brand"><img src="{% if theme.logo_url %}{{ theme.logo_url }}{% else %}{% static 'schwarmstack/mark.svg' %}{% endif %}" alt="" width="30" height="30">{{ theme.name }}</p></header>{% endblock %}
   <main class="{% block mainclass %}page-narrow{% endblock %}">{% block content %}{% endblock %}</main>
-  <footer class="version"><a href="{{ app_version.url }}">{{ app_version.label }}</a></footer>
+  {% block footer %}<footer class="version"><a href="{{ app_version.url }}">{{ app_version.label }}</a></footer>{% endblock %}
 {% block scripts %}{% endblock %}
 </body>
 </html>
