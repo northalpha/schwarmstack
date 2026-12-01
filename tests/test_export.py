@@ -60,7 +60,13 @@ def test_vorlaeufiger_export_enthaelt_submissions_und_master_ohne_links(
     assert exported["duplicate_of"] is None
     assert exported["path"] == f"{participant.reference}/Ha_{master.public_id.hex[:8]}.fits"
     assert exported["exposure"] == exposure.manifest_values(master)
-    assert exported["exposure"]["creator"] == master.creator
+    assert set(exported["exposure"]) >= {
+        "total_exposure",
+        "light_count",
+        "creator",
+        "channel_source",
+    }
+    assert exported["exposure"]["total_exposure"] == {"value": None, "source": ""}
     assert "url" not in exported
     assert any("Vorläufiger Export" in m for m in log_messages())
 

@@ -68,7 +68,7 @@ Unter *Aktion → Export* (ADR 0008):
   Originalname steht nur im Manifest), und aria2c gleicht nach dem Laden die Prüfsumme ab.
 - **Manifest**: je Submission die Submission-ID, Namensnennung (nur bei gültiger Einwilligung zur Namensnennung),
   Setup, Anlagezeitpunkt, alle Einwilligungen mit Art, Zeitpunkt, Fassung und Widerruf; je
-  angenommenem Master Kanal, Originalname, Größe, Prüfsumme, Dublettenverweis, Zielpfad und (nach
+  angenommenem Master Kanal, Originalname, Größe, Prüfsumme, Dublettenverweis, Zielpfad, Belichtungsangaben (`exposure`: Belichtung je Light, Anzahl, Gesamtbelichtung, Instrument, Teleskop, Erzeuger, Kanal, je Wert mit Herkunft) und (nach
   dem endgültigen Export) Link; dazu das Equipment-Foto als
   `SW-7K3Q/equipment.jpg` (ohne Thumbnail, ohne Prüfsumme). Gelöschte Submissions nur mit Submission-ID und Zeitpunkt. Das Manifest
   ist nach der Löschung der einzige Nachweis der Einwilligungen: aufbewahren.
