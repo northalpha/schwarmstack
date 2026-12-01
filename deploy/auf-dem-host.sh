@@ -63,8 +63,8 @@ echo "Starten"
 docker compose up --detach --remove-orphans
 
 # Wiederkehrende Aufgaben (ADR 0008, Ticket #34): Löschung nach Ablauf der Löschfrist (täglich,
-# tut vorher nichts) IP-Hashes der Anmeldung nach einer Stunde vergessen (stündlich) und verlassene Uploads
-# nach 48 Stunden ohne Aktivität im Speicher abbrechen (stündlich, #162). Der
+# tut vorher nichts), IP-Hashes der Anmeldung nach einer Stunde vergessen (stündlich) und
+# verlassene Uploads nach 48 Stunden ohne Aktivität im Speicher abbrechen (stündlich, #162). Der
 # Benutzer deploy hat nur diese Crontab; sie wird bei jedem Deploy vollständig neu geschrieben.
 echo "Cron-Einträge schreiben"
 aufgabe() {

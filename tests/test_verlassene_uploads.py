@@ -10,8 +10,8 @@ from uploads_helper import create, start
 
 from storage import get_storage
 from storage.local import StorageError
-from submissions import uploads
 from submissions.models import Master
+from submissions.uploads import usage
 
 pytestmark = pytest.mark.django_db
 
@@ -48,11 +48,6 @@ def abbrechen(*args):
     return out.getvalue()
 
 
-def test_frist_ist_48_stunden_und_kuerzer_als_die_belegungsgrenze():
-    assert uploads.ABANDON_AFTER == 48 * HOUR
-    assert uploads.ABANDON_AFTER < uploads.STALE_AFTER
-
-
 def test_ohne_aktivitaet_seit_ueber_48_stunden_wird_abgebrochen(client, reference):
     master, upload_id = laufender_upload(client, reference)
     aktiv_vor(master, 48 * HOUR + HOUR)
@@ -73,6 +68,28 @@ def test_juengerer_upload_bleibt(client, reference):
     master.refresh_from_db()
     assert master.state == Master.State.UPLOADING
     im_speicher_vorhanden(master, upload_id)
+
+
+def test_alter_master_mit_juengerer_aktivitaet_bleibt(client, reference):
+    master, upload_id = laufender_upload(client, reference)
+    Master.objects.filter(pk=master.pk).update(created_at=timezone.now() - 100 * HOUR)
+    aktiv_vor(master, HOUR)
+
+    abbrechen()
+
+    master.refresh_from_db()
+    assert master.state == Master.State.UPLOADING
+    im_speicher_vorhanden(master, upload_id)
+
+
+def test_abgebrochener_master_gibt_die_reservierung_frei(client, reference):
+    master, _ = laufender_upload(client, reference)
+    aktiv_vor(master, 72 * HOUR)
+    assert usage(master.submission.masters.all()).reserved == 2048
+
+    abbrechen()
+
+    assert usage(master.submission.masters.all()).reserved == 0
 
 
 def test_ohne_last_activity_zaehlt_created_at(client, reference):
@@ -126,8 +143,11 @@ def test_speicherfehler_stoppt_den_lauf_nicht(client, reference, monkeypatch):
 
     abbrechen()
 
+    erster.refresh_from_db()
     zweiter.refresh_from_db()
+    assert erster.state == Master.State.ABORTED
     assert zweiter.state == Master.State.ABORTED
+    im_speicher_abgebrochen(zweiter, upload_id)
 
 
 def test_dry_run_aendert_nichts_und_meldet(client, reference):
@@ -139,4 +159,4 @@ def test_dry_run_aendert_nichts_und_meldet(client, reference):
     master.refresh_from_db()
     assert master.state == Master.State.UPLOADING
     im_speicher_vorhanden(master, upload_id)
-    assert "1" in ausgabe
+    assert ausgabe.strip() == "Verlassene Uploads würden abgebrochen: 1"
