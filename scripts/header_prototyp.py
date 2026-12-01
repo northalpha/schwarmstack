@@ -79,7 +79,7 @@ def finde(pfade: list[str]) -> list[Path]:
 
 
 def _kopf(f, pfad: Path) -> bytes:
-    """Der Anfang der Datei genau wie ihn der Uploader liest (inkl. Nachladen großer XISF-Header)."""
+    """Der Anfang der Datei wie ihn der Uploader liest (inkl. Nachladen großer XISF-Header)."""
 
     def lesen(n: int) -> bytes:
         f.seek(0)
