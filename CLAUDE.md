@@ -19,3 +19,7 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Berichte an den Nutzer
+
+When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision.
