@@ -1,0 +1,146 @@
+/* Theme dzvf: Aussehen von community.dzvf.de (#191). Nur dunkel, eckig, Instrument Serif und Inter.
+   Alles kommt vom eigenen Ursprung: Schriften aus fonts/, Skript menu.js, kein Inline-Style (ADR 0016). */
+@font-face { font-family: "Instrument Serif"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/instrument-serif-latin.woff2") format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-style: italic; font-weight: 400; font-display: swap; src: url("fonts/instrument-serif-italic-latin.woff2") format("woff2"); }
+
+:root {
+  color-scheme: dark;
+  --bg: #050506;
+  --surface: #0d0d10;
+  --surface2: rgba(255, 255, 255, .04);
+  --input: #08080a;
+  --fg: #f2f0eb;
+  --muted: #8e8c88;
+  --border: rgba(255, 255, 255, .14);
+  --line: rgba(255, 255, 255, .08);
+  --accent: #ff5a36;
+  --accent-fg: #050506;
+  --grad: #ff5a36;
+  --grad-text: #ff5a36;
+  --link: #ff5a36;
+  --soft: rgba(255, 90, 54, .12);
+  --ring: rgba(255, 90, 54, .6);
+  --radius: 0;
+  --radius-sm: 0;
+  --font-head: "Instrument Serif", Georgia, serif;
+  --sky: none;
+}
+
+/* Feine vertikale Rasterlinien im Hintergrund */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: linear-gradient(to right, var(--line) 1px, transparent 1px);
+  background-size: calc(100% / 6) 100%;
+}
+
+h1, h2, h3 { font-weight: 400; letter-spacing: -.015em; }
+h1 { font-size: clamp(2.4rem, 6vw, 4rem); line-height: 1; }
+main.page-new h1, main.page-narrow h1 { font-size: clamp(2.4rem, 6vw, 4rem); line-height: 1; margin-bottom: 0; }
+h2 { font-size: 1.5rem; }
+h1 em, h2 em { font-style: italic; color: var(--accent); }
+main.page-narrow, .card { backdrop-filter: none; }
+.reference { font-family: var(--font-mono); }
+
+/* Label: klein, Großbuchstaben, Abstand .22em, davor ● */
+.label-s, .sec-label {
+  font-size: .7rem;
+  font-weight: 500;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.label-s::before, .sec-label::before { content: "● "; color: var(--accent); }
+
+/* Knöpfe: Text mit Unterlinie und Pfeil */
+button:not(.cancel, .pause, .abort, .menu-toggle, .menu-close), a.button {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  min-height: 44px;
+  padding: .4rem 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--fg);
+  color: var(--fg);
+  font-weight: 500;
+  letter-spacing: .02em;
+  filter: none;
+  transition: color .2s, border-color .2s;
+}
+button:not(.cancel, .pause, .abort, .menu-toggle, .menu-close)::after, a.button::after { content: "→"; transition: transform .2s; }
+button:not(.cancel, .pause, .abort, .menu-toggle, .menu-close):hover, a.button:hover { color: var(--accent); border-color: var(--accent); filter: none; }
+button:not(.cancel, .pause, .abort, .menu-toggle, .menu-close):hover::after, a.button:hover::after { transform: translateX(.3rem); }
+button.danger { background: none; border-bottom-color: var(--error); box-shadow: none; }
+
+/* Kopf: rundes Logo links, Burger-Lasche rechts */
+header.top { position: relative; justify-content: space-between; padding: 1.25rem 2rem; }
+.brand { font: 400 1.25rem/1 var(--font-head); }
+.brand img { width: 44px; height: 44px; border-radius: 50%; }
+.brand a { display: flex; align-items: center; gap: .75rem; color: var(--fg); text-decoration: none; }
+.menu-toggle {
+  margin: 0;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--fg);
+  font: 500 .72rem/1 var(--font);
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color .2s, color .2s;
+}
+.menu-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Vollbild-Menü */
+.menu {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 2rem 2rem 2rem max(2rem, 8vw);
+  background: var(--bg);
+  animation: menu-in .25s ease-out;
+}
+.menu[hidden] { display: none; }
+.menu ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.menu a { font: 400 clamp(2.4rem, 8vw, 5rem)/1.05 var(--font-head); color: var(--fg); text-decoration: none; }
+.menu a:hover, .menu a:focus-visible { color: var(--accent); font-style: italic; }
+.menu-close {
+  position: absolute;
+  top: 1.25rem;
+  right: 2rem;
+  margin: 0;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--fg);
+  font: 500 .72rem/1 var(--font);
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.menu-close:hover { border-color: var(--accent); color: var(--accent); }
+@keyframes menu-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .menu { animation: none; }
+  * { transition: none !important; }
+}
+
+/* Seite „Mitmachen“: .sec-head */
+.sec-head { display: grid; gap: 1rem; }
+.sec-head .sec-label { margin: 0; }
+main.page-new { padding-top: 2.5rem; }
+main.page-new .head { position: static; }
+footer.version a { color: var(--muted); }
+@media (max-width: 44rem) {
+  header.top { padding: 1rem 1.25rem; }
+  .menu-close { right: 1.25rem; }
+}

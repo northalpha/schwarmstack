@@ -1,0 +1,16 @@
+{% extends "submissions/entry.html" %}
+{% comment %}Theme dzvf: Kopf wie .sec-head, Formular als Karte.{% endcomment %}
+{% block content %}
+<div class="head sec-head">
+<p class="sec-label">05 · Mitmachen</p>
+<h1>Mitmachen bei <em>{{ campaign.object_name }}</em></h1>
+<p class="lead">Lege eine Submission an. Danach lädst du deine Master hoch. Ein Konto brauchst du nicht; deine Submission ist nur in diesem Browser erreichbar.</p>
+</div>
+<form method="post" enctype="multipart/form-data" novalidate class="card form">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  {% for field in form %}{% include "submissions/_field.html" %}{% endfor %}
+  <p>Was mit deinen Angaben und Mastern geschieht und wie lange, steht im <a href="{% url 'privacy_notice_version' privacy_version %}">Datenschutzhinweis</a>. Deine Einwilligungen beziehen sich auf diese Fassung.</p>
+  <button type="submit">Submission anlegen</button>
+</form>
+{% endblock %}

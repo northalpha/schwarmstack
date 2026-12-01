@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% comment %}Theme dzvf: Kopf mit rundem Logo und Burger-Lasche, Vollbild-Menü, Skript aus dem Theme-Ordner (im Block header, weil Seiten `scripts` überschreiben).{% endcomment %}
+{% block header %}<header class="top">
+  <p class="brand"><a href="{% url 'entry' %}"><img src="{% if theme.logo_url %}{{ theme.logo_url }}{% endif %}" alt="" width="44" height="44">{{ theme.name }}</a></p>
+  <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="menu">Menü</button>
+</header>
+<nav id="menu" class="menu" aria-label="Hauptmenü" hidden>
+  <button type="button" class="menu-close">Schließen</button>
+  <ul>
+    <li><a href="{% url 'entry' %}">Mitmachen</a></li>
+    <li><a href="{% url 'privacy_notice' %}">Datenschutz</a></li>
+  </ul>
+</nav>
+<script src="{% url 'theme_file' 'menu.js' %}" defer></script>{% endblock %}

@@ -36,7 +36,7 @@ theme/
 h1, h2 { font-weight: 400; }
 ```
 
-Ausgeliefert werden unter `/theme/<Pfad>` nur Dateien mit der Endung `.css`, `.svg`, `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif`, `.ico`, `.woff2` oder `.woff`. Der Browser holt sie nach höchstens 5 Minuten neu.
+Ausgeliefert werden unter `/theme/<Pfad>` nur Dateien mit der Endung `.css`, `.js`, `.svg`, `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif`, `.ico`, `.woff2` oder `.woff`. Der Browser holt sie nach höchstens 5 Minuten neu.
 
 ## 3. Eigene Templates
 
@@ -50,6 +50,18 @@ Dateien unter `theme/templates/` ersetzen die der App mit gleichem Namen (z. B. 
 ```
 
 Templates ändern sich erst nach einem Neustart der App (`docker compose restart app`). Ein Override sieht alle Variablen der Seite und kann Seiten brechen: Nach dem Einbau die Teilnahmeseite und den Upload einmal durchgehen. Klassen in `site.css` und Template-Inhalte können sich mit einer neuen Version ändern; stabil sind die Variablennamen und die Blöcke von `base.html`.
+
+## Mitgeliefertes Theme `dzvf`
+
+`deploy/themes/dzvf/` im Repository gibt der Teilnahmeseite das Aussehen von community.dzvf.de (#191): nur dunkel, Instrument Serif und Inter (lokal, OFL, Lizenzdateien in `fonts/`), eckige Karten, Knöpfe als Text mit Unterlinie und Pfeil, rundes Logo, Burger-Menü (`menu.js`, ohne Inline-Skript, mit Tastatur bedienbar, beachtet `prefers-reduced-motion`).
+
+Aktivieren: den Ordner als `theme/` neben die `compose.yaml` kopieren und die App neu starten (`docker compose restart app`).
+
+```bash
+cp -r deploy/themes/dzvf ./theme
+```
+
+Das Theme ist **nicht** Teil des Release-ZIP und nicht im Image; es liegt nur im Repository (`.dockerignore` schließt `deploy/` aus, das ZIP packt nur die Self-Hosting-Dateien). Hero-Foto und Kreidetafel der Referenz sind Inhalte der DZVF und gehören nicht dazu; die Betreiber legen sie selbst in den Ordner. Das Logo ist eine neutrale Marke; wer das eigene will, ersetzt `logo.svg`.
 
 ## Externe Stylesheets
 
