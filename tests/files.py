@@ -66,14 +66,14 @@ def fits(width=4, height=3, planes=None, *, bitpix=-32, simple="T", truncate=0, 
 
 
 def xisf(width=4, height=3, channels=1, *, sample="Float32", truncate=0, signature=b"XISF0100",
-         xml=None, fits_keywords=(), properties=(), metadata=()):  # fmt: skip
+         xml=None, fits_keywords=(), properties=(), metadata=(), position=4096):  # fmt: skip
     """`fits_keywords`: (Name, Wert, Kommentar) im <Image>.
 
+    `position`: Beginn der Daten nach dem Header (größer als 4096 für sehr große Header).
     `properties` (im <Image>) und `metadata` (im <Metadata>): (id, Typ, Wert).
     """
     color = "RGB" if channels == 3 else "Gray"
     data_length = width * height * channels * 4
-    position = 4096  # Daten beginnen nach dem Header, an fester Stelle
     if xml is None:
         inner = "".join(
             f"<FITSKeyword name={quoteattr(n)} value={quoteattr(v)} comment={quoteattr(c)}/>"

@@ -6,14 +6,17 @@ liefert ein Ergebnis. Es kennt weder Speicher noch Datenbank.
 
 import enum
 import struct
+from collections.abc import Callable
 from dataclasses import dataclass
 from math import prod
 
 from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import ParseError, fromstring
 
-# So viele Bytes werden für die Prüfung gelesen (Range Request auf den Header).
+# So viele Bytes werden für die Prüfung zuerst gelesen (Range Request auf den Header).
 HEAD_BYTES = 1024 * 1024
+# Ein XISF-Header, der länger ist, wird gezielt nachgeladen, aber nur bis zu dieser Größe.
+MAX_XISF_HEADER = 64 * 1024 * 1024
 
 _FITS_BLOCK = 2880
 _CARD = 80
@@ -64,6 +67,20 @@ class _Rejected(Exception):
     def __init__(self, category: Category, reason: str):
         super().__init__(reason)
         self.category = category
+
+
+def read_head(read: Callable[[int], bytes], suffix: str) -> bytes:
+    """Liest den Anfang der Datei für die Prüfung. `read(n)` liefert die ersten n Bytes.
+
+    Meist genügen HEAD_BYTES. Ein XISF-Header kann größer sein (eingebettete Vorschau, Verlauf):
+    Seine Länge steht in den ersten Bytes, dann wird genau so viel gelesen (höchstens
+    MAX_XISF_HEADER, größere gelten weiter als beschädigt)."""
+    head = read(HEAD_BYTES)
+    if suffix == ".xisf" and len(head) == HEAD_BYTES and head.startswith(_XISF_SIGNATURE):
+        (length,) = struct.unpack("<I", head[8:12])
+        if HEAD_BYTES < 16 + length <= MAX_XISF_HEADER:
+            head = read(16 + length)
+    return head
 
 
 def check(head: bytes, *, suffix: str, channel: str, channel_label: str, size: int) -> Result:

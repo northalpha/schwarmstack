@@ -754,7 +754,8 @@ def _field_label(name: str) -> str:
 def backfill_exposure(master: Master) -> None:
     """Liest den Header eines angenommenen Masters erneut per Range Request und trägt die
     Belichtungsangaben neu. Werte mit der Herkunft `manuell` bleiben unangetastet."""
-    head = get_storage().read_head(master.key, validation.HEAD_BYTES)
+    storage = get_storage()
     suffix = PurePosixPath(master.key).suffix
+    head = validation.read_head(lambda n: storage.read_head(master.key, n), suffix)
     changed = exposure.apply_header(master, exposure.read(head, suffix), keep_manual=True)
     master.save(update_fields=changed)
