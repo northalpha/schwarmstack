@@ -1,1 +1,0 @@
-- Intern: Das Schlüsselschema der Objekte und das Anstoßen der Begleitdatei stehen in einem Modul (`submissions/ablage.py`). Beide Speicher-Adapter werfen bei fehlendem Objekt oder unbekanntem Upload denselben Fehler (`NotFound`/`StorageError`), und `get_storage()` teilt den Adapter, statt je Aufruf neue S3-Clients zu bauen (#154). `S3Request.max_size` bleibt bei #38.

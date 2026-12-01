@@ -4,6 +4,15 @@
 
 Neue Einträge stehen bis zum Release je Änderung in [`changelog.d/`](changelog.d/README.md).
 
+## 0.5.0
+
+- Master ersetzen (#65): An jedem angenommenen Master gibt es „Ersetzen“; die neue Datei übernimmt den Kanal und ersetzt den alten Master, sobald sie die Prüfung bestanden hat. Bis dahin bleibt der alte bestehen; bei Quote und Gesamtgrenze zählt nur die Differenz. Abgelehnt, abgebrochen oder als Dublette erkannt: der alte bleibt. Dubletten des alten zeigen danach auf die nächste Dublette; im Protokoll steht „ersetzt durch“. Möglich bis zum Ende der Aktion, wie das Löschen.
+- Belegung unabhängig von der Aufrufreihenfolge (#153): Aufgegebene Uploads (älter als 7 Tage) zählen in der Belegung nicht mehr mit, auch wenn niemand vorher aufgeräumt hat; `release_stale` räumt nur noch auf. Die Submission-Seite und die API-Antwort beim Abbrechen nutzen eine gemeinsame Übersicht mit fertigen Urteilen je Master (abbrechen, fortsetzen, löschen, Belichtung ändern). Warum: Die Belegung stimmte nur, wenn vorher aufgeräumt worden war, und die Regeln standen teils im Template.
+- Intern: Das Schlüsselschema der Objekte und das Anstoßen der Begleitdatei stehen in einem Modul (`submissions/ablage.py`). Beide Speicher-Adapter werfen bei fehlendem Objekt oder unbekanntem Upload denselben Fehler (`NotFound`/`StorageError`), und `get_storage()` teilt den Adapter, statt je Aufruf neue S3-Clients zu bauen (#154). `S3Request.max_size` bleibt bei #38.
+- Manifest (#155): Je Master steht jetzt `exposure` mit Belichtungsangaben, Instrument, Teleskop, Erzeuger und Kanal samt Herkunft im Manifest, vorläufig wie endgültig. Warum: ADR 0010 sieht sie dort vor, bisher fehlten sie.
+- Verlassene Uploads früher abbrechen (#162): `manage.py abort_abandoned_uploads` (stündlich per Cron) bricht Uploads ohne Aktivität seit 48 Stunden im Speicher ab und setzt den Master auf „abgebrochen“; `--dry-run` zählt nur. `STALE_AFTER` (7 Tage) und die Lifecycle-Regel bleiben; ein so abgebrochener Master gibt seine Reservierung sofort frei. Warum: Hetzner setzt die Lifecycle-Regel derzeit nicht (#73), zu große Teile blieben sonst bis dahin liegen.
+- Staging-Deploy bei unlesbarer Speicher-Antwort (#73): `s3_bucket_setup` behandelt neben `AccessDenied` auch `UnknownError` beim Setzen von CORS und Lifecycle als Warnung; der Preflight entscheidet weiter. Warum: Hetzner antwortete am 01.12.2026 auf `PutBucketCors` ohne lesbaren Fehler, der Deploy brach ab, obwohl die bestehende Regel passt.
+
 ## 0.4.0
 
 - Versionsanzeige: Unten rechts auf den Seiten für Teilnehmende steht die laufende Version (`v0.4.0` bei einem Release, die ersten 7 Stellen des Commits bei einem Stand von `main`) als Link ins GitHub-Repo (Release bzw. Commit). Die Version ist der Image-Tag des Deploys (`IMAGE_TAG`); ohne Image steht „Entwicklung“ da. Warum: Auf Staging und Produktion war nicht zu sehen, welcher Stand läuft.

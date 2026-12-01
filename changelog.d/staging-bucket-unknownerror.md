@@ -1,1 +1,0 @@
-- Staging-Deploy bei unlesbarer Speicher-Antwort (#73): `s3_bucket_setup` behandelt neben `AccessDenied` auch `UnknownError` beim Setzen von CORS und Lifecycle als Warnung; der Preflight entscheidet weiter. Warum: Hetzner antwortete am 01.12.2026 auf `PutBucketCors` ohne lesbaren Fehler, der Deploy brach ab, obwohl die bestehende Regel passt.
