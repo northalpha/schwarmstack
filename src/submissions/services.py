@@ -25,7 +25,7 @@ from storage import StorageError, get_storage
 from . import ablage, exposure, references, validation, window
 from .models import Campaign, Consent, EquipmentPhoto, Master, Submission
 from .photos import CleanPhoto
-from .uploads import DELETABLE, abort_multipart
+from .uploads import DELETABLE, abort_multipart, usage
 from .window import Action, NotAllowed
 
 logger = logging.getLogger(__name__)
@@ -420,6 +420,7 @@ def delete_submission(submission: Submission, *, actor: Actor) -> Submission:
         submission.setup_description = ""
         submission.save()
         submission.consents.all().delete()
+        Consent.objects.filter(submission__merged_into=submission).delete()
     for master in submission.masters.all():
         if master.state in DELETABLE:
             _delete_master(master)
@@ -534,6 +535,151 @@ def grant_credit(submission: Submission, credit_name: str) -> Consent | None:
     ablage.write_sidecars(submission)
     log(PARTICIPANT, submission, "Namensnennung erlaubt")
     return consent
+
+
+# -- Zusammenführen (Ticket #31) -----------------------------------------------
+
+
+class MergeRefused(Exception):
+    """Das Zusammenführen geht nicht; `reasons` sagen warum (für die Vorschau im Admin)."""
+
+    def __init__(self, reasons: list[str]):
+        super().__init__("; ".join(reasons))
+        self.reasons = reasons
+
+
+@dataclass
+class MergePreview:
+    """Was das Zusammenführen bewirken würde, ohne etwas zu ändern."""
+
+    target: Submission
+    source: Submission
+    reasons: list[str]  # Gründe, warum es nicht geht; leer, wenn es geht
+    duplicates: list[Master]  # Dubletten in beiden: der jüngere Master wird gelöscht
+    credit_dropped: bool  # die Namensnennung entfällt, weil nicht beide sie erteilt haben
+    photo: str  # Foto der Quelle: "", "behalten", "uebernehmen" oder "loeschen"
+    used_after: int  # Belegung des Ziels nach dem Zusammenführen
+    quota_exceeded: bool
+
+    @property
+    def possible(self) -> bool:
+        return not self.reasons
+
+
+def merge_preview(target: Submission, source: Submission) -> MergePreview:
+    """Prüft das Zusammenführen von `source` in `target` und beschreibt die Folgen."""
+    reasons = []
+    if reason := window.refusal(Action.OPERATOR_CORRECT):
+        reasons.append(reason)
+    if target.pk == source.pk:
+        reasons.append("Quelle und Ziel sind dieselbe Submission.")
+    for role, submission in (("Ziel", target), ("Quelle", source)):
+        if submission.is_deleted:
+            reasons.append(f"{role} {submission.reference} ist gelöscht.")
+        elif submission.is_merged:
+            reasons.append(
+                f"{role} {submission.reference} ist schon in {submission.merged_into.reference} "
+                "zusammengeführt."
+            )
+        elif submission.masters.filter(state=Master.State.UPLOADING).exists():
+            reasons.append(
+                f"{role} {submission.reference} hat noch laufende Uploads: erst abschließen "
+                "oder abbrechen."
+            )
+
+    target_accepted = {
+        m.sha256: m for m in target.masters.filter(state=Master.State.ACCEPTED).exclude(sha256="")
+    }
+    duplicates = []
+    for master in source.masters.filter(state=Master.State.ACCEPTED).exclude(sha256=""):
+        other = target_accepted.get(master.sha256)
+        if other is not None:
+            duplicates.append(max(master, other, key=lambda m: (m.created_at, m.pk)))
+
+    target_photo, source_photo = target.photo, source.photo
+    if source_photo is None:
+        photo = ""
+    elif target_photo is None and photo_consent(target) is None:
+        photo = "uebernehmen"
+    else:
+        photo = "loeschen" if target_photo is not None else "behalten"
+
+    campaign = Campaign.current()
+    both = Master.objects.filter(submission__in=[target, source])
+    used_after = usage(both).total - sum(m.size or 0 for m in duplicates)
+    return MergePreview(
+        target=target,
+        source=source,
+        reasons=reasons,
+        duplicates=duplicates,
+        credit_dropped=target.publishes_credit and not source.publishes_credit,
+        photo=photo,
+        used_after=used_after,
+        quota_exceeded=campaign is not None and used_after > campaign.quota,
+    )
+
+
+def merge_submissions(target: Submission, source: Submission, *, actor: Actor) -> MergePreview:
+    """Führt `source` in `target` zusammen: Die Master wandern ans Ziel, die Quelle bleibt als
+    Alias (`merged_into`) und verliert Name und Setup. Nur Betreiber, bis zum endgültigen Export
+    (`NotAllowed`); sonst `MergeRefused` mit den Gründen.
+
+    Die Namensnennung bleibt nur, wenn beide Submissions sie gültig erteilt hatten; sonst wird sie
+    gelöscht und die Einwilligung des Ziels widerrufen. Dubletten zwischen beiden löscht der
+    jüngere Master. Objekt-Schlüssel bleiben, die Begleitdateien werden neu geschrieben. Die
+    Datenbank ändert sich in einer Transaktion, der Speicher danach.
+    """
+    if not isinstance(actor, Operator):
+        raise ValueError("Zusammenführen ist Sache der Betreiber.")
+    window.require(Action.OPERATOR_CORRECT)
+    now = timezone.now()
+    with transaction.atomic():
+        locked = {
+            s.pk: s
+            for s in Submission.objects.select_for_update()
+            .filter(pk__in=[target.pk, source.pk])
+            .order_by("pk")
+        }
+        target, source = locked[target.pk], locked[source.pk]
+        preview = merge_preview(target, source)
+        if not preview.possible:
+            raise MergeRefused(preview.reasons)
+
+        if preview.credit_dropped:
+            target.consents.filter(
+                kind=Consent.Kind.PUBLISH_CREDIT, revoked_at__isnull=True
+            ).update(revoked_at=now)
+            target.credit_name = ""
+            target.save(update_fields=["credit_name"])
+
+        if preview.photo == "uebernehmen":
+            EquipmentPhoto.objects.filter(submission=source).update(submission=target)
+            source.consents.filter(
+                kind=Consent.Kind.EQUIPMENT_PHOTO, revoked_at__isnull=True
+            ).update(submission=target)
+        elif preview.photo == "loeschen":
+            source.consents.filter(
+                kind=Consent.Kind.EQUIPMENT_PHOTO, revoked_at__isnull=True
+            ).update(revoked_at=now)
+
+        source.masters.update(submission=target)
+        Submission.objects.filter(merged_into=source).update(merged_into=target)
+        source.merged_into = target
+        source.merged_at = now
+        source.credit_name = ""
+        source.setup_description = ""
+        source.save(update_fields=["merged_into", "merged_at", "credit_name", "setup_description"])
+
+    for master in preview.duplicates:
+        _delete_master(master)
+    if preview.photo == "loeschen":
+        _remove_photo(source)
+    ablage.write_sidecars(target)
+    log(actor, target, f"Submission {source.reference} zusammengeführt")
+    log(actor, source, f"In Submission {target.reference} zusammengeführt")
+    if preview.credit_dropped:
+        log(actor, target, "Namensnennung entfallen (durch Zusammenführen, nicht durch Widerruf)")
+    return preview
 
 
 # -- Belichtungsangaben (ADR 0010) ---------------------------------------------

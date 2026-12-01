@@ -17,7 +17,8 @@ from .models import Master, Submission
 def _submission(request, reference) -> Submission:
     if not access.may_access(request, reference):
         raise Http404
-    return get_object_or_404(Submission, reference=reference)
+    submission = get_object_or_404(Submission, reference=reference)
+    return submission.merged_into or submission  # eine zusammengeführte Quelle ist nur Alias
 
 
 def _with_master(view):

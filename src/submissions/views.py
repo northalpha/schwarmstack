@@ -93,6 +93,8 @@ def privacy_notice(request, version=None):
 @require_http_methods(["GET"])
 def submission(request, reference):
     submission = _own_submission(request, reference)
+    if submission.reference != reference:  # alte Kennung einer zusammengeführten Submission
+        return redirect("submission", submission.reference)
     campaign = Campaign.current()
     stage = window.stage(campaign)
     overview = uploads.overview(submission)
@@ -324,7 +326,8 @@ def grant_credit(request, reference):
 def _own_submission(request, reference) -> Submission:
     if not access.may_access(request, reference):
         raise Http404
-    return get_object_or_404(Submission, reference=reference)
+    submission = get_object_or_404(Submission, reference=reference)
+    return submission.merged_into or submission  # eine zusammengeführte Quelle ist nur Alias
 
 
 def _not_changeable(request, submission, reason):
@@ -351,9 +354,18 @@ def _confirm(request, submission, *, title, question, button, details=()):
 
 
 def _own(request) -> list[Submission]:
+    """Die Submissions dieses Browsers; eine zusammengeführte Quelle steht für ihr Ziel, und
+    jede Submission kommt nur einmal vor."""
     refs = access.references(request)
-    found = {s.reference: s for s in Submission.objects.filter(reference__in=refs)}
-    return [found[r] for r in refs if r in found]
+    found = {
+        s.reference: s.merged_into or s
+        for s in Submission.objects.filter(reference__in=refs).select_related("merged_into")
+    }
+    own = {}
+    for ref in refs:
+        if ref in found:
+            own.setdefault(found[ref].pk, found[ref])
+    return list(own.values())
 
 
 def _held(request) -> list[Submission]:

@@ -47,4 +47,12 @@ def has_room(held: int) -> bool:
 
 
 def may_access(request, reference: str) -> bool:
-    return reference in references(request)
+    """Ob dieser Browser die Submission sehen darf: ihre ID steht im Cookie, oder die einer
+    Quelle, die in sie zusammengeführt wurde (Ticket #31)."""
+    from .models import Submission  # noqa: PLC0415
+
+    refs = references(request)
+    return (
+        reference in refs
+        or Submission.objects.filter(reference__in=refs, merged_into__reference=reference).exists()
+    )

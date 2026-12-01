@@ -1,6 +1,7 @@
 {% extends "admin/change_form.html" %}
 {% block object-tools-items %}
-{% if original and not original.is_deleted %}
+{% if original and not original.is_deleted and not original.is_merged %}
+<li><a href="{% url 'operator:submissions_submission_merge' original.pk %}">Zusammenführen …</a></li>
 <li><a href="{% url 'operator:submissions_submission_delete_submission' original.pk %}">Submission löschen …</a></li>
 {% endif %}
 {{ block.super }}

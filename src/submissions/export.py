@@ -87,7 +87,7 @@ def manifest(campaign: Campaign, *, links: bool = False) -> dict:
     )
     submissions = (
         Submission.objects.order_by("created_at")
-        .select_related("equipment_photo")
+        .select_related("equipment_photo", "merged_into")
         .prefetch_related(
             Prefetch("consents", queryset=Consent.objects.order_by("kind", "granted_at", "pk")),
             Prefetch(
@@ -100,6 +100,16 @@ def manifest(campaign: Campaign, *, links: bool = False) -> dict:
     )
     entries = []
     for submission in submissions:
+        if submission.is_merged:
+            # Eine zusammengeführte Quelle ist nur Alias (Ticket #31): ihre Master stehen beim Ziel.
+            entries.append(
+                {
+                    "reference": submission.reference,
+                    "merged_into": submission.merged_into.reference,
+                    "merged_at": _time(submission.merged_at),
+                }
+            )
+            continue
         if submission.is_deleted:
             # Keine Submission-ID soll spurlos verschwinden.
             entries.append(
