@@ -1,0 +1,1 @@
+- Header-Prototyp prüft wie der Uploader: `scripts/header_prototyp.py` ruft `submissions.validation.check` auf und zeigt je Datei „angenommen“ oder den Ablehnungsgrund (`--kanal` optional). Warum: Das lokale Skript fand bei neuen Mastern keinen Fehler, der Upload lehnte sie ab.

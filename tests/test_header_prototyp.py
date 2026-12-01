@@ -61,6 +61,9 @@ def test_ordner_ergibt_html_und_json(tmp_path):
     assert sorted(by_name) == ["L.fits", "R.fit", "RGB.xisf", "abgeschnitten.fits", "kaputt.fts"]
 
     assert by_name["kaputt.fts"]["fehler"]
+    assert by_name["L.fits"]["pruefung"] == "angenommen"
+    assert by_name["RGB.xisf"]["pruefung"] == "angenommen"
+    assert by_name["kaputt.fts"]["pruefung"].startswith("abgelehnt")
     assert by_name["abgeschnitten.fits"]["fehler"]
     assert by_name["abgeschnitten.fits"]["eintraege"], "gelesener Header bleibt sichtbar"
     assert by_name["L.fits"]["erzeuger"] == "N.I.N.A. 3.1"

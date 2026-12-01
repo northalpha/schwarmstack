@@ -6,7 +6,9 @@ kann, welche Schlüssel die App übernimmt. Läuft nur lokal: ohne App, ohne S3,
     uv run python scripts/header_prototyp.py PFAD... [--ausgabe ORDNER]
 
 PFAD sind Dateien oder Ordner; Ordner werden rekursiv nach .xisf, .fits, .fit und .fts
-durchsucht. Gelesen wird nur der Header, keine Pixeldaten. Ergebnis im Ausgabeordner:
+durchsucht. Gelesen wird nur der Header, keine Pixeldaten. Jede Datei wird zusätzlich mit der
+Prüfung des Uploaders (`submissions.validation.check`) geprüft; ohne --kanal gilt sie als
+angenommen, wenn sie zu irgendeinem Kanal passt. Ergebnis im Ausgabeordner:
 header.html (Übersicht je Schlüssel und Herkunft, Einzelansicht je Datei) und header.json
 (alle Rohdaten). Standort, Beobachter und Pfade werden unverändert angezeigt.
 """
@@ -20,8 +22,12 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from defusedxml import DefusedXmlException
-from defusedxml.ElementTree import ParseError, fromstring
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from defusedxml import DefusedXmlException  # noqa: E402
+from defusedxml.ElementTree import ParseError, fromstring  # noqa: E402
+
+from submissions import validation  # noqa: E402
 
 SUFFIXES = {".xisf", ".fits", ".fit", ".fts"}
 FITS_KEYWORD = "FITS-Keyword"
@@ -52,6 +58,7 @@ class Datei:
     eintraege: list[Eintrag] = field(default_factory=list)
     fehler: str = ""
     erzeuger: str = ""
+    pruefung: str = ""  # Ergebnis der Uploader-Prüfung: "angenommen" oder "abgelehnt: Grund"
 
 
 class _Kaputt(Exception):
@@ -71,7 +78,25 @@ def finde(pfade: list[str]) -> list[Path]:
     return gefunden
 
 
-def lies(pfad: Path) -> Datei:
+def pruefe(pfad: Path, kanal: str | None = None) -> str:
+    """Prüft wie der Uploader (`validation.check`, erste HEAD_BYTES). Ohne Kanal reicht ein
+    passender: L für eine Ebene, RGB für drei."""
+    try:
+        groesse = pfad.stat().st_size
+        with pfad.open("rb") as f:
+            kopf = f.read(validation.HEAD_BYTES)
+    except OSError as exc:
+        return f"abgelehnt: {exc}"
+    ergebnisse = [
+        validation.check(kopf, suffix=pfad.suffix.lower(), channel=k, channel_label=k, size=groesse)
+        for k in ([kanal] if kanal else ["L", "RGB"])
+    ]
+    if any(r.ok for r in ergebnisse):
+        return "angenommen"
+    return f"abgelehnt: {ergebnisse[0].reason}"
+
+
+def lies(pfad: Path, kanal: str | None = None) -> Datei:
     suffix = pfad.suffix.lower()
     datei = Datei(str(pfad), "XISF" if suffix == ".xisf" else "FITS")
     try:
@@ -85,6 +110,7 @@ def lies(pfad: Path) -> Datei:
     except (_Kaputt, OSError) as exc:
         datei.fehler = str(exc)
     datei.erzeuger = _erzeuger(datei.eintraege)
+    datei.pruefung = pruefe(pfad, kanal)
     return datei
 
 
@@ -336,8 +362,8 @@ def als_html(dateien: list[Datei]) -> str:
     for datei in dateien:
         teile.append(
             f"<details><summary><code>{_e(datei.pfad)}</code> – {_e(datei.format)}, "
-            f"{len(datei.eintraege)} Einträge, Erzeuger {_e(datei.erzeuger or '(unbekannt)')}"
-            "</summary>"
+            f"{len(datei.eintraege)} Einträge, Erzeuger {_e(datei.erzeuger or '(unbekannt)')}, "
+            f"Prüfung: {_e(datei.pruefung)}</summary>"
         )
         if datei.fehler:
             teile.append(f"<p class='fehler'>Fehler: {_e(datei.fehler)}</p>")
@@ -350,10 +376,11 @@ def als_html(dateien: list[Datei]) -> str:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Prototyp: Header von XISF/FITS anzeigen.")
     parser.add_argument("pfade", nargs="+", help="Dateien oder Ordner")
+    parser.add_argument("--kanal", help="Kanal für die Uploader-Prüfung (z. B. L, Ha, RGB)")
     parser.add_argument("--ausgabe", default=".", help="Ordner für header.html und header.json")
     args = parser.parse_args(argv)
 
-    dateien = [lies(p) for p in finde(args.pfade)]
+    dateien = [lies(p, args.kanal) for p in finde(args.pfade)]
     ausgabe = Path(args.ausgabe)
     ausgabe.mkdir(parents=True, exist_ok=True)
     daten = {"dateien": [asdict(d) for d in dateien], "uebersicht": uebersicht(dateien)}
@@ -362,7 +389,14 @@ def main(argv: list[str] | None = None) -> None:
     )
     (ausgabe / "header.html").write_text(als_html(dateien), encoding="utf-8")
     fehler = sum(1 for d in dateien if d.fehler)
-    print(f"{len(dateien)} Dateien gelesen, {fehler} mit Fehler → {ausgabe}", file=sys.stderr)
+    abgelehnt = [d for d in dateien if d.pruefung != "angenommen"]
+    print(
+        f"{len(dateien)} Dateien gelesen, {fehler} mit Fehler, "
+        f"{len(abgelehnt)} vom Uploader abgelehnt → {ausgabe}",
+        file=sys.stderr,
+    )
+    for d in abgelehnt:
+        print(f"  {d.pfad}: {d.pruefung}", file=sys.stderr)
 
 
 if __name__ == "__main__":
