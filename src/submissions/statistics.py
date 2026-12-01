@@ -15,7 +15,7 @@ from django.db.models.functions import TruncDate
 from django.urls import reverse
 
 from .models import Campaign, Master, Submission
-from .uploads import release_stale, usage_parts
+from .uploads import release_stale, usage
 from .validation import Category
 
 # Der Verlauf zählt Tage in der Zeit der Betreiber, nicht in UTC.
@@ -84,7 +84,7 @@ def compute() -> Statistics:
         Master.objects.values_list("state").annotate(n=Count("pk")).values_list("state", "n")
     )
     accepted = Master.objects.filter(state=Master.State.ACCEPTED)
-    accepted_bytes, reserved_bytes = usage_parts(Master.objects.all())
+    accepted_bytes, reserved_bytes = usage(Master.objects.all())
     return Statistics(
         submissions_active=submissions["active"],
         submissions_deleted=submissions["deleted"],
@@ -110,7 +110,7 @@ def community_numbers() -> dict[str, int]:
     Aufnahme nicht doppelt zählt. Master ohne Angaben fehlen in den Summen; `mastersWithExposure`
     zählt die Master, die mindestens einen der beiden Werte haben. Sekunden ganzzahlig gerundet.
     """
-    accepted_bytes, _ = usage_parts(Master.objects.all())
+    accepted_bytes = usage(Master.objects.all()).accepted
     exposure = Master.objects.filter(
         state=Master.State.ACCEPTED, duplicate_of__isnull=True
     ).aggregate(

@@ -116,9 +116,11 @@ def abort(request, master):
 
 def _usage_json(submission: Submission) -> dict:
     """Neue Belegung, damit die Submission-Seite sie ohne Neuladen anzeigen kann."""
-    usage = uploads.quota_usage(submission)
-    label = render_to_string("submissions/_usage_label.html", usage).strip()
-    return {"label": label, "percent": usage["percent"]}
+    overview = uploads.overview(submission)
+    label = render_to_string(
+        "submissions/_usage_label.html", {"used": overview.used, "quota": overview.quota}
+    ).strip()
+    return {"label": label, "percent": overview.percent}
 
 
 @require_POST

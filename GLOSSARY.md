@@ -25,7 +25,7 @@ Die Obergrenze für die Gesamtgröße aller Master aller Submissions der Aktion.
 _Avoid_: Kapazität, Gesamtquote
 
 **Belegung** (`usage`):
-Der belegte Platz: die Größe der angenommenen Master plus die angemeldete Größe laufender Uploads (Reservierung). Wird gegen Quote und Gesamtgrenze gerechnet.
+Der belegte Platz: die Größe der angenommenen Master plus die angemeldete Größe laufender Uploads (Reservierung). Wird gegen Quote und Gesamtgrenze gerechnet. Aufgegebene Uploads (älter als 7 Tage) zählen nicht mit, ob sie schon geräumt sind oder nicht.
 _Avoid_: Verbrauch, Auslastung
 
 **Projektwebsite**:

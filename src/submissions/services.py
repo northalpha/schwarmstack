@@ -26,7 +26,7 @@ from storage import get_storage
 from . import exposure, references, validation, window
 from .models import Campaign, Consent, EquipmentPhoto, Master, Submission
 from .photos import CleanPhoto
-from .uploads import abort_multipart, sidecar
+from .uploads import DELETABLE, abort_multipart, sidecar
 from .window import Action, NotAllowed
 
 logger = logging.getLogger(__name__)
@@ -150,10 +150,6 @@ def create_submission(
         except IntegrityError:  # gleichzeitig dieselbe Submission-ID gezogen
             continue
     raise RuntimeError("Submission konnte nicht angelegt werden")
-
-
-# Nur diese Master lassen sich löschen; abgelehnte und abgebrochene haben keine Datei mehr.
-DELETABLE = (Master.State.ACCEPTED, Master.State.UPLOADING)
 
 
 def _require_change(actor: Actor, submission: Submission | None = None) -> None:

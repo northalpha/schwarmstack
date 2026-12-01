@@ -224,4 +224,4 @@ def test_belegung_je_submission_wie_fuer_die_quote(client, reference, campaign, 
     upload(client, reference, fits())
     start(client, reference, size=5 * MIB)
     submission = Submission.objects.annotate(used=submission_usage()).get()
-    assert submission.used == usage(submission.masters.all()) > 5 * MIB
+    assert submission.used == usage(submission.masters.all()).total > 5 * MIB
