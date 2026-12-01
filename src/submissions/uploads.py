@@ -57,16 +57,16 @@ class Conflict(Exception):
     """Der Master ist in einem Zustand, der das nicht erlaubt (HTTP 409)."""
 
 
-def _fresh_upload_cutoff():
+def _stale_cutoff():
     return timezone.now() - STALE_AFTER
 
 
 def release_stale() -> None:
     """Aufgegebene Uploads räumen: Sie bekommen den Zustand „abgebrochen“. Reines Aufräumen: Die
-    Belegung zählt aufgegebene Uploads auch ohne diesen Aufruf nicht mehr mit (ADR 0003)."""
-    Master.objects.filter(
-        state=Master.State.UPLOADING, created_at__lt=_fresh_upload_cutoff()
-    ).update(state=Master.State.ABORTED)
+    Belegung zählt aufgegebene Uploads auch ohne diesen Aufruf nicht mehr mit."""
+    Master.objects.filter(state=Master.State.UPLOADING, created_at__lt=_stale_cutoff()).update(
+        state=Master.State.ABORTED
+    )
 
 
 def _usage_sums(prefix: str = "") -> tuple[Sum, Sum]:
@@ -80,7 +80,7 @@ def _usage_sums(prefix: str = "") -> tuple[Sum, Sum]:
             filter=Q(
                 **{
                     f"{prefix}state": Master.State.UPLOADING,
-                    f"{prefix}created_at__gte": _fresh_upload_cutoff(),
+                    f"{prefix}created_at__gte": _stale_cutoff(),
                 }
             ),
         ),
@@ -157,7 +157,7 @@ def may_start(submission: Submission) -> bool:
 
 def _live_uploads(masters):
     """Master im Upload, die nicht aufgegeben sind (`STALE_AFTER`)."""
-    return masters.filter(state=Master.State.UPLOADING, created_at__gte=_fresh_upload_cutoff())
+    return masters.filter(state=Master.State.UPLOADING, created_at__gte=_stale_cutoff())
 
 
 def shows_uploader(submission: Submission) -> bool:
@@ -198,14 +198,6 @@ class Overview:
     can_change: bool  # Teilnehmende dürfen ändern oder löschen (Spalte „Löschen“, Angaben ändern)
 
 
-def exposure_changeable_by_participant(master: Master) -> bool:
-    """Ob Teilnehmende die Belichtungsangaben dieses Masters ändern dürfen (wie
-    `services.change_exposure` es durchsetzt)."""
-    return master.state == Master.State.ACCEPTED and window.allowed(
-        window.Action.PARTICIPANT_CHANGE, submission=master.submission
-    )
-
-
 def overview(submission: Submission) -> Overview:
     """Belegung gegen die Quote und je Master eine Zeile; aufgegebene Uploads fehlen."""
     campaign = Campaign.current()
@@ -214,6 +206,7 @@ def overview(submission: Submission) -> Overview:
     can_continue = window.allowed(window.Action.CONTINUE_UPLOAD)
     can_change = window.allowed(window.Action.PARTICIPANT_CHANGE, submission=submission)
     active_since = timezone.now() - ACTIVE_WITHIN
+    stale_before = _stale_cutoff()
     live = _live_uploads(submission.masters.all())
     live_ids = set(live.values_list("pk", flat=True)) if can_continue else set()
     rows = []
@@ -221,7 +214,7 @@ def overview(submission: Submission) -> Overview:
         "created_at", "pk"
     ):
         uploading = master.state == Master.State.UPLOADING
-        if uploading and master.created_at < _fresh_upload_cutoff():
+        if uploading and master.created_at < stale_before:
             continue  # aufgegeben, nur noch nicht geräumt
         can_abort = master.pk in live_ids
         rows.append(
@@ -231,7 +224,8 @@ def overview(submission: Submission) -> Overview:
                 can_resume=can_abort and bool(master.upload_id),
                 # Ein Master im Upload wird abgebrochen, nicht gelöscht.
                 can_delete=can_change and master.state in DELETABLE and not can_abort,
-                can_edit_exposure=exposure_changeable_by_participant(master),
+                # wie `services.change_exposure`: nur angenommene Master
+                can_edit_exposure=can_change and master.state == Master.State.ACCEPTED,
                 maybe_running=can_abort
                 and master.last_activity_at is not None
                 and master.last_activity_at >= active_since,

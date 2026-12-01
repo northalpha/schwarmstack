@@ -26,6 +26,11 @@ def _uploading(size=3 * MIB, **values):
     )
 
 
+def _row():
+    (row,) = uploads.overview(Submission.objects.get()).rows
+    return row
+
+
 def _make_stale(master):
     Master.objects.filter(pk=master.pk).update(
         created_at=timezone.now() - uploads.STALE_AFTER - timedelta(minutes=1)
@@ -91,11 +96,11 @@ def test_bearbeiten_der_belichtung_wie_die_api_es_durchsetzt(
     upload(client, reference, fits())
     master = Master.objects.get()
     url = f"/submission/{reference}/master/{master.public_id}/belichtung/"
-    assert uploads.exposure_changeable_by_participant(master)
+    assert _row().can_edit_exposure
     assert client.post(url, {"accept": "light_count"}).status_code in (200, 302)
     campaign.ends_at = timezone.now() - timedelta(hours=1)
     campaign.save()
-    assert not uploads.exposure_changeable_by_participant(Master.objects.get(pk=master.pk))
+    assert not _row().can_edit_exposure
     assert (
         client.post(url, {"accept": "light_count"}, content_type="application/json").status_code
         == 403
