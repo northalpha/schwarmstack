@@ -196,9 +196,9 @@ def test_fehlender_schluessel_ist_not_found(backend):
         storage.read_head(k, 10)
 
 
-def test_unbekannte_upload_id_beim_abbrechen_ist_storage_error(backend):
+def test_unbekannte_upload_id_beim_abbrechen_ist_not_found(backend):
     _, storage, _ = backend
-    with pytest.raises(StorageError):
+    with pytest.raises(NotFound):
         storage.abort_multipart(key(), uuid.uuid4().hex)
 
 

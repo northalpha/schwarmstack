@@ -12,6 +12,7 @@ import shutil
 import time
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from django.conf import settings
@@ -22,6 +23,15 @@ from . import NotFound, S3Request, StorageError
 
 _SALT = "storage.local"
 _KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*$")
+
+
+@contextmanager
+def _os_errors():
+    """Fehler der Platte als Fehler der Schnittstelle, wie der S3-Adapter es tut."""
+    try:
+        yield
+    except OSError as exc:
+        raise StorageError(str(exc)) from exc
 
 
 def sign_token(request: S3Request, seconds: int | None = None) -> str:
@@ -82,24 +92,24 @@ class LocalStorage:
         return path.stat().st_size if path.exists() else None
 
     def read_head(self, key: str, length: int) -> bytes:
-        with self._open(key) as handle:
+        with self.open(key) as handle:
             return handle.read(length)
 
     def delete(self, key: str) -> None:
-        self._object(key).unlink(missing_ok=True)
+        with _os_errors():
+            self._object(key).unlink(missing_ok=True)
 
     def put_json(self, key: str, data: dict) -> None:
-        path = self._object(key)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=2))
+        self.put_bytes(key, json.dumps(data, ensure_ascii=False, indent=2).encode(), "")
 
     def put_bytes(self, key: str, data: bytes, content_type: str) -> None:
         path = self._object(key)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+        with _os_errors():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
 
     def read(self, key: str) -> bytes:
-        with self._open(key) as handle:
+        with self.open(key) as handle:
             return handle.read()
 
     def abort_multipart(self, key: str, upload_id: str) -> None:
@@ -124,9 +134,6 @@ class LocalStorage:
 
     def open(self, key: str):
         """Öffnet ein Objekt zum Lesen (für den lokalen Download-Endpunkt)."""
-        return self._open(key)
-
-    def _open(self, key: str):
         path = self._object(key)
         if not path.is_file():
             raise NotFound("Objekt nicht gefunden")

@@ -64,6 +64,10 @@ _Avoid_: hängender Upload, abgebrochener Upload (das ist der Zustand danach)
 Eine hochgeladene, lineare und unbearbeitete integrierte Bilddatei (XISF oder FITS, 32 Bit) für genau einen Kanal: ein Filterkanal bei Mono-Kameras, ein debayertes RGB-Bild bei Farbkameras.
 _Avoid_: Stack, Frame, Rohbild, Upload (für die Datei)
 
+**Ablage** (`ablage`):
+Das Modul, das bestimmt, unter welchem Schlüssel Master, Begleitdatei und Equipment-Foto im Speicher liegen, und die Begleitdatei zu jedem angenommenen Master schreibt. Der Speicher darunter kennt nur Schlüssel.
+_Avoid_: Dateiverwaltung, Storage-Layer
+
 **Prüfung** (`validation`):
 Die automatische Kontrolle eines Masters nach dem Hochladen auf Format, 32-Bit-Gleitkomma und Form. Ein Master, der sie nicht besteht, wird abgelehnt und gelöscht.
 _Avoid_: Validierung, Check

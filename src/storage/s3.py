@@ -11,11 +11,10 @@ from contextlib import contextmanager
 
 import boto3
 from botocore.client import Config
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
 from . import NotFound, S3Request, StorageError
 
-# S3-Anfrage des Browsers -> boto3-Operation
 _MISSING = {"404", "NoSuchKey", "NotFound", "NoSuchUpload"}
 
 
@@ -27,8 +26,11 @@ def _translated():
     except ClientError as exc:
         code = exc.response.get("Error", {}).get("Code")
         raise (NotFound if code in _MISSING else StorageError)(str(exc)) from exc
+    except BotoCoreError as exc:  # z. B. Verbindung nicht möglich
+        raise StorageError(str(exc)) from exc
 
 
+# S3-Anfrage des Browsers -> boto3-Operation
 _OPERATIONS = {
     ("POST", False): "create_multipart_upload",
     ("PUT", True): "upload_part",
@@ -110,15 +112,13 @@ class S3Storage:
             self.client.delete_object(Bucket=self.bucket, Key=key)
 
     def put_json(self, key: str, data: dict) -> None:
-        self.client.put_object(
-            Bucket=self.bucket,
-            Key=key,
-            Body=json.dumps(data, ensure_ascii=False, indent=2).encode(),
-            ContentType="application/json",
+        self.put_bytes(
+            key, json.dumps(data, ensure_ascii=False, indent=2).encode(), "application/json"
         )
 
     def put_bytes(self, key: str, data: bytes, content_type: str) -> None:
-        self.client.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType=content_type)
+        with _translated():
+            self.client.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType=content_type)
 
     def read(self, key: str) -> bytes:
         with _translated():
