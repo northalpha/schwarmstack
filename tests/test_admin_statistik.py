@@ -152,6 +152,6 @@ def test_verlauf_graph_fuellt_luecken_und_summiert():
 
 
 def test_verlauf_graph_in_der_statistik(bestand, operator_client):
-    html = operator_client.get("/").content.decode()
+    html = operator_client.get(ADMIN).content.decode()
     assert html.count('<svg viewBox="0 0 640 180" role="img"') == 2
     assert "Neue Submissions: 4" in html
