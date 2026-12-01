@@ -209,3 +209,11 @@ def test_seite_bietet_ersetzen_nach_ende_nicht_an(participant, campaign):
     old = participant.upload(fits())
     end_action(campaign)
     assert f'data-replace="{old.public_id}"' not in participant.page()
+
+
+def test_zweiter_ersatz_fuer_denselben_master_waehrend_der_erste_laeuft(participant):
+    old = participant.upload(fits())
+    assert start_replacement(participant, old, other_data(2)).status_code == 201
+    response = start_replacement(participant, old, other_data(3))
+    assert response.status_code == 400
+    assert "Ersatz-Upload" in response.json()["error"]

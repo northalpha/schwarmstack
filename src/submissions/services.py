@@ -179,7 +179,6 @@ def complete_replacement(master: Master) -> bool:
         return False
     label = master_label(old)
     _delete_master(old)
-    master.replaces = None
     log(PARTICIPANT, master.submission, f"Master {label} ersetzt durch {master_label(master)}")
     return True
 

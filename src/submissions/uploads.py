@@ -160,7 +160,7 @@ def _check_limits(
 ) -> None:
     """Prüft Höchstgröße, Quote und Gesamtgrenze. Beim Ersetzen zählt der alte Master nicht mit:
     Er verschwindet, sobald der neue angenommen ist; geprüft wird die Differenz (#65)."""
-    credit = replaced.size or 0 if replaced else 0
+    credit = (replaced.size or 0) if replaced else 0
     if size > campaign.max_master_size:
         raise UploadError(
             f"Ein Master darf höchstens {filesizeformat(campaign.max_master_size)} groß sein."
@@ -293,6 +293,9 @@ def _replaced_master(submission: Submission, replaces) -> Master:
     )
     if master is None:
         raise UploadError("Der Master, den du ersetzen willst, ist nicht (mehr) vorhanden.")
+    # Ein zweiter Ersatz würde dieselbe Differenz noch einmal gutschreiben.
+    if _live_uploads(master.replacements.all()).exists():
+        raise UploadError("Für diesen Master läuft schon ein Ersatz-Upload.")
     return master
 
 
