@@ -71,6 +71,7 @@ def start(request, reference):
             channel=data.get("channel"),
             filename=data.get("filename"),
             size=data.get("size"),
+            replaces=data.get("replaces"),
         )
     except uploads.UploadError as exc:
         return _error(exc, 400)
@@ -128,6 +129,7 @@ def _usage_json(submission: Submission) -> dict:
 def finish(request, master):
     try:
         master = uploads.finish(master, sha256=_json(request).get("sha256"))
+        services.complete_replacement(master)
     except uploads.UploadError as exc:
         return _error(exc, 400)
     except uploads.NotFinished as exc:

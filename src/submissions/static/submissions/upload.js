@@ -142,6 +142,7 @@
             channel: file.meta.channel,
             filename: file.name,
             size: file.size,
+            replaces: file.meta.replaces,
           });
           masters.set(started.key, started.masterId);
           uppy.setFileMeta(file.id, { masterId: started.masterId });
@@ -195,6 +196,7 @@
       name.textContent = file.name;
       const select = channelTemplate.content.firstElementChild.cloneNode(true);
       select.setAttribute("aria-label", `Kanal für ${file.name}`);
+      const replacing = file.meta.replaces ? replaceTargets.get(file.meta.replaces) : null;
       select.addEventListener("change", () => {
         uppy.setFileMeta(file.id, { channel: select.value });
         setStatus(file.id, select.value ? "bereit" : "Kanal wählen");
@@ -206,6 +208,12 @@
       const status = document.createElement("span");
       status.className = "status";
       status.textContent = "Kanal wählen";
+      if (replacing) {
+        // Der neue Master hat den Kanal des alten; der alte bleibt, bis der neue angenommen ist.
+        select.value = replacing.channel;
+        select.disabled = true;
+        status.textContent = `ersetzt ${replacing.name}, bereit`;
+      }
       const cancel = document.createElement("button");
       cancel.type = "button";
       cancel.className = "cancel";
@@ -321,6 +329,35 @@
       if (uploadStarted && done && finishing === 0 && done.failed.length === 0 && done.successful.length > 0) {
         window.setTimeout(() => window.location.reload(), 1500);
       }
+    }
+
+    // „Ersetzen“ in der Master-Liste: eine Datei wählen, die den angenommenen Master ersetzt.
+    const replaceTargets = new Map(); // Master-ID -> Kanal und Name des alten Masters
+    for (const replace of document.querySelectorAll("button.replace")) {
+      const { replace: masterId, channel, name } = replace.dataset;
+      replaceTargets.set(masterId, { channel, name });
+      replace.hidden = !mayStart;
+      replace.addEventListener("click", () => {
+        const picker = document.createElement("input");
+        picker.type = "file";
+        picker.accept = input.accept;
+        picker.addEventListener("change", () => {
+          const file = picker.files[0];
+          if (!file) return;
+          try {
+            uppy.addFile({
+              name: file.name,
+              type: file.type,
+              data: file,
+              source: "Local",
+              meta: { channel, replaces: masterId },
+            });
+          } catch {
+            // Ablehnung wird über "restriction-failed" angezeigt.
+          }
+        });
+        picker.click();
+      });
     }
 
     input.addEventListener("change", () => {

@@ -241,6 +241,16 @@ class Master(models.Model):
         on_delete=models.SET_NULL,
         related_name="duplicates",
     )
+    # Master, den dieser nach der Annahme ersetzt (#65). Der alte bleibt bis dahin bestehen;
+    # verschwindet er vorher, ist dieser ein gewöhnlicher Master.
+    replaces = models.ForeignKey(
+        "self",
+        verbose_name="ersetzt",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="replacements",
+    )
     created_at = models.DateTimeField("angelegt", auto_now_add=True)
     # Letzte Anfrage des Browsers zu diesem Upload (Start oder Signieren).
     last_activity_at = models.DateTimeField("zuletzt aktiv", null=True, blank=True)

@@ -11,6 +11,7 @@ from datetime import timedelta
 from decimal import ROUND_UP, Decimal
 from pathlib import PurePosixPath
 from typing import NamedTuple
+from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -154,18 +155,23 @@ def check_global_cap(global_cap: int) -> None:
         )
 
 
-def _check_limits(campaign: Campaign, submission: Submission, size: int) -> None:
+def _check_limits(
+    campaign: Campaign, submission: Submission, size: int, replaced: Master | None = None
+) -> None:
+    """Prüft Höchstgröße, Quote und Gesamtgrenze. Beim Ersetzen zählt der alte Master nicht mit:
+    Er verschwindet, sobald der neue angenommen ist; geprüft wird die Differenz (#65)."""
+    credit = (replaced.size or 0) if replaced else 0
     if size > campaign.max_master_size:
         raise UploadError(
             f"Ein Master darf höchstens {filesizeformat(campaign.max_master_size)} groß sein."
         )
-    free = campaign.quota - usage(submission.masters.all()).total
+    free = campaign.quota - usage(submission.masters.all()).total + credit
     if size > free:
         raise UploadError(
             f"Dieser Master passt nicht mehr in die Quote deiner Submission: "
             f"noch {filesizeformat(max(free, 0))} frei."
         )
-    if size > campaign.global_cap - usage(Master.objects.all()).total:
+    if size > campaign.global_cap - usage(Master.objects.all()).total + credit:
         raise UploadError(
             "Die Gesamtgrenze der Aktion ist erreicht. Bitte melde dich beim Betreiber."
         )
@@ -210,6 +216,7 @@ class MasterRow:
     can_resume: bool  # abbrechbar und der Multipart-Upload im Speicher ist schon angelegt
     can_delete: bool  # angenommener Master, den Teilnehmende löschen dürfen
     can_edit_exposure: bool
+    can_replace: bool  # angenommener Master, den Teilnehmende durch eine neue Datei ersetzen dürfen
     maybe_running: bool  # letzte Anfrage vor kurzem, läuft vielleicht noch in einem anderen Fenster
 
 
@@ -233,6 +240,7 @@ def overview(submission: Submission) -> Overview:
     quota = campaign.quota if campaign else 0
     can_continue = window.allowed(window.Action.CONTINUE_UPLOAD)
     can_change = window.allowed(window.Action.PARTICIPANT_CHANGE, submission=submission)
+    can_replace = can_change and may_start(submission)
     active_since = timezone.now() - ACTIVE_WITHIN
     stale_before = _stale_cutoff()
     live = _live_uploads(submission.masters.all())
@@ -254,6 +262,7 @@ def overview(submission: Submission) -> Overview:
                 can_delete=can_change and master.state in DELETABLE and not can_abort,
                 # wie `services.change_exposure`: nur angenommene Master
                 can_edit_exposure=can_change and master.state == Master.State.ACCEPTED,
+                can_replace=can_replace and master.state == Master.State.ACCEPTED,
                 maybe_running=can_abort
                 and master.last_activity_at is not None
                 and master.last_activity_at >= active_since,
@@ -270,11 +279,39 @@ def overview(submission: Submission) -> Overview:
     )
 
 
-def start(submission: Submission, *, channel, filename, size) -> tuple[Master, str]:
-    """Legt einen Master an und gibt den signierten Link zum Anlegen des Multipart-Uploads."""
+def _replaced_master(submission: Submission, replaces) -> Master:
+    """Der angenommene Master dieser Submission, den ein Upload ersetzen soll."""
+    _require_phase(window.Action.PARTICIPANT_CHANGE)
+    try:
+        public_id = UUID(replaces) if isinstance(replaces, str) else None
+    except ValueError:
+        public_id = None
+    master = (
+        submission.masters.filter(public_id=public_id, state=Master.State.ACCEPTED).first()
+        if public_id
+        else None
+    )
+    if master is None:
+        raise UploadError("Der Master, den du ersetzen willst, ist nicht (mehr) vorhanden.")
+    # Ein zweiter Ersatz würde dieselbe Differenz noch einmal gutschreiben.
+    if _live_uploads(master.replacements.all()).exists():
+        raise UploadError("Für diesen Master läuft schon ein Ersatz-Upload.")
+    return master
+
+
+def start(submission: Submission, *, channel, filename, size, replaces=None) -> tuple[Master, str]:
+    """Legt einen Master an und gibt den signierten Link zum Anlegen des Multipart-Uploads.
+
+    Mit `replaces` (öffentliche ID eines angenommenen Masters der Submission) ersetzt der neue
+    Master den alten, sobald er angenommen ist (`services.complete_replacement`). Er gehört dann
+    zum Kanal des alten; geprüft wird nur die Differenz der Größen (#65).
+    """
     _require_phase(window.Action.START_UPLOAD)
     if submission.is_deleted:
         raise UploadError("Diese Submission wurde gelöscht.")
+    replaced = _replaced_master(submission, replaces) if replaces is not None else None
+    if replaced:
+        channel = replaced.channel
     if channel not in Master.Channel.values:
         raise UploadError("Bitte wähle einen gültigen Kanal.")
     if not isinstance(filename, str) or not filename.strip():
@@ -293,13 +330,14 @@ def start(submission: Submission, *, channel, filename, size) -> tuple[Master, s
     # Schreibtransaktionen serialisiert, gleichzeitige Starts überziehen die Grenzen also nicht.
     with transaction.atomic():
         release_stale()
-        _check_limits(campaign, submission, size)
+        _check_limits(campaign, submission, size, replaced)
         master = Master(
             submission=submission,
             channel=channel,
             channel_source=exposure.Source.MANUAL,
             original_name=filename.strip()[:255],
             declared_size=size,
+            replaces=replaced,
             last_activity_at=timezone.now(),
         )
         master.key = ablage.master_key(submission.reference, master.public_id.hex, suffix)

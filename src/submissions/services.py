@@ -168,6 +168,21 @@ def delete_master(master: Master, *, actor: Actor) -> None:
     log(actor, master.submission, f"Master {label} gelöscht")
 
 
+def complete_replacement(master: Master) -> bool:
+    """Löscht den Master, den der angenommene `master` ersetzt, und vermerkt es im Protokoll.
+
+    Wirkt nur bei einem angenommenen Master mit noch vorhandenem Vorgänger; sonst bleibt alles,
+    wie es ist (abgelehnt, abgebrochen, schon ersetzt). Gibt zurück, ob ersetzt wurde (#65).
+    """
+    old = master.replaces
+    if master.state != Master.State.ACCEPTED or old is None:
+        return False
+    label = master_label(old)
+    _delete_master(old)
+    log(PARTICIPANT, master.submission, f"Master {label} ersetzt durch {master_label(master)}")
+    return True
+
+
 def _delete_master(master: Master) -> None:
     """Datei und Begleitdatei sofort aus dem Speicher, dann den Datensatz.
 
