@@ -17,8 +17,10 @@ NULL = {
     "submissions": 0,
     "masters": 0,
     "bytes": 0,
+    "megabytes": 0,
     "lights": 0,
     "exposureSeconds": 0,
+    "exposureMinutes": 0,
     "mastersWithExposure": 0,
 }
 L_DATA = fits()
@@ -62,7 +64,12 @@ def bestand(campaign, valid_form, storage_dir):
 
 def test_zaehlregeln(bestand):
     # A, B und C; D ist gelöscht. Master: L aus A und die Dublette aus B.
-    assert zahlen().json() == {**NULL, "submissions": 3, "masters": 2, "bytes": 2 * len(L_DATA)}
+    assert zahlen().json() == {
+        **NULL,
+        "submissions": 3,
+        "masters": 2,
+        "bytes": 2 * len(L_DATA),
+    }
 
 
 def test_vor_beginn_200(campaign):
@@ -75,7 +82,12 @@ def test_nach_ende_bleiben_die_zahlen(bestand, campaign):
     campaign.starts_at = timezone.now() - timedelta(days=60)
     campaign.ends_at = timezone.now() - timedelta(days=30)
     campaign.save()
-    assert zahlen().json() == {**NULL, "submissions": 3, "masters": 2, "bytes": 2 * len(L_DATA)}
+    assert zahlen().json() == {
+        **NULL,
+        "submissions": 3,
+        "masters": 2,
+        "bytes": 2 * len(L_DATA),
+    }
 
 
 def test_ohne_cookie_mit_cache_control(settings):
@@ -137,3 +149,27 @@ def test_belichtung_summiert_ohne_dubletten_und_ohne_unfertiges(bestand):
     assert numbers["lights"] == 10
     assert numbers["exposureSeconds"] == 1800
     assert numbers["mastersWithExposure"] == 1
+
+
+@pytest.mark.parametrize(
+    ("sekunden", "minuten"), [("37500", 625), ("89.9", 1), ("90", 2), ("29.9", 0)]
+)
+def test_belichtung_in_minuten(bestand, sekunden, minuten):
+    from submissions.models import Master
+
+    Master.objects.filter(state=Master.State.ACCEPTED, duplicate_of__isnull=True).update(
+        total_exposure=sekunden
+    )
+    assert zahlen().json()["exposureMinutes"] == minuten
+
+
+def test_megabytes_gerundet_aus_bytes(bestand):
+    from submissions.models import Master
+
+    Master.objects.filter(state=Master.State.ACCEPTED, duplicate_of__isnull=True).update(
+        size=907173440
+    )
+    Master.objects.filter(duplicate_of__isnull=False).update(size=0)
+    numbers = zahlen().json()
+    assert numbers["bytes"] == 907173440
+    assert numbers["megabytes"] == 907

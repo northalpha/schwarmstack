@@ -22,6 +22,8 @@ from .verlauf import Chart, charts
 # Der Verlauf zählt Tage in der Zeit der Betreiber, nicht in UTC.
 DAY_ZONE = ZoneInfo("Europe/Berlin")
 
+MB = 10**6
+
 
 @dataclass(frozen=True)
 class ChannelRow:
@@ -114,6 +116,9 @@ def community_numbers() -> dict[str, int]:
     Lights und Belichtung (ADR 0010): Summe über angenommene Master ohne Dubletten, damit dieselbe
     Aufnahme nicht doppelt zählt. Master ohne Angaben fehlen in den Summen; `mastersWithExposure`
     zählt die Master, die mindestens einen der beiden Werte haben. Sekunden ganzzahlig gerundet.
+
+    `exposureMinutes` und `megabytes` (1 MB = 10^6 Bytes) sind dieselben Summen in anderer Einheit,
+    je aus dem genauen Wert auf ganze Zahlen gerundet. `exposureSeconds` und `bytes` bleiben.
     """
     accepted_bytes = usage(Master.objects.all()).accepted
     exposure = Master.objects.filter(
@@ -125,16 +130,17 @@ def community_numbers() -> dict[str, int]:
             "pk", filter=Q(light_count__isnull=False) | Q(total_exposure__isnull=False)
         ),
     )
+    seconds = exposure["seconds"] or Decimal(0)
     return {
         "submissions": Submission.objects.filter(
             deleted_at__isnull=True, merged_into__isnull=True
         ).count(),
         "masters": Master.objects.filter(state=Master.State.ACCEPTED).count(),
         "bytes": accepted_bytes,
+        "megabytes": int((Decimal(accepted_bytes) / MB).to_integral_value(ROUND_HALF_UP)),
         "lights": exposure["lights"] or 0,
-        "exposureSeconds": int(
-            (exposure["seconds"] or Decimal(0)).to_integral_value(ROUND_HALF_UP)
-        ),
+        "exposureSeconds": int(seconds.to_integral_value(ROUND_HALF_UP)),
+        "exposureMinutes": int((seconds / 60).to_integral_value(ROUND_HALF_UP)),
         "mastersWithExposure": exposure["with_exposure"],
     }
 
