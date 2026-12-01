@@ -55,7 +55,6 @@ def test_css_laedt_nur_lokale_dateien_und_beachtet_reduced_motion():
 
 def test_jede_schrift_hat_ihre_lizenz():
     assert (THEME / "fonts" / "LICENSE-instrument-serif.txt").is_file()
-    assert (THEME / "fonts" / "LICENSE-inter.txt").is_file()
 
 
 def test_theme_kommt_weder_ins_release_noch_ins_image():

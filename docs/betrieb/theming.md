@@ -53,7 +53,7 @@ Templates ändern sich erst nach einem Neustart der App (`docker compose restart
 
 ## Mitgeliefertes Theme `dzvf`
 
-`deploy/themes/dzvf/` im Repository gibt der Teilnahmeseite das Aussehen von community.dzvf.de (#191): nur dunkel, Instrument Serif und Inter (lokal, OFL, Lizenzdateien in `fonts/`), eckige Karten, Knöpfe als Text mit Unterlinie und Pfeil, rundes Logo, Burger-Menü (`menu.js`, ohne Inline-Skript, mit Tastatur bedienbar, beachtet `prefers-reduced-motion`).
+`deploy/themes/dzvf/` im Repository gibt der Teilnahmeseite das Aussehen von community.dzvf.de (#191): nur dunkel, Instrument Serif (lokal, OFL, Lizenz in `fonts/`) und Inter (kommt mit der App), eckige Karten, Knöpfe als Text mit Unterlinie und Pfeil, rundes Logo, Burger-Menü (`menu.js`, ohne Inline-Skript, mit Tastatur bedienbar, beachtet `prefers-reduced-motion`).
 
 Aktivieren: den Ordner als `theme/` neben die `compose.yaml` kopieren und die App neu starten (`docker compose restart app`).
 

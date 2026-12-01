@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% load static %}
 {% comment %}Theme dzvf: Kopf mit rundem Logo und Burger-Lasche, Vollbild-Menü, Skript aus dem Theme-Ordner (im Block header, weil Seiten `scripts` überschreiben).{% endcomment %}
 {% block header %}<header class="top">
-  <p class="brand"><a href="{% url 'entry' %}"><img src="{% if theme.logo_url %}{{ theme.logo_url }}{% endif %}" alt="" width="44" height="44">{{ theme.name }}</a></p>
+  <p class="brand"><a href="{% url 'entry' %}"><img src="{% if theme.logo_url %}{{ theme.logo_url }}{% else %}{% static 'schwarmstack/mark.svg' %}{% endif %}" alt="" width="44" height="44">{{ theme.name }}</a></p>
   <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="menu">Menü</button>
 </header>
 <nav id="menu" class="menu" aria-label="Hauptmenü" hidden>
