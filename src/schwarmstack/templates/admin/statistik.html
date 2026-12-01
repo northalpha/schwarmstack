@@ -73,6 +73,16 @@
   <section>
     <h2>Verlauf je Tag</h2>
     {% if s.days %}
+    {% for c in s.charts %}
+    <figure class="verlauf">
+      <figcaption>{{ c.title }}: {{ c.total }}, {{ c.first_day|date:"j. N Y" }} bis {{ c.last_day|date:"j. N Y" }}</figcaption>
+      <svg viewBox="0 0 {{ c.width }} {{ c.height }}" role="img" aria-label="{{ c.summary }}. Die Werte stehen in der Tabelle darunter.">
+        {% for b in c.bars %}<rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.width }}" height="{{ b.height }}"><title>{{ b.title }}</title></rect>{% endfor %}
+        <polyline points="{{ c.line }}"/>
+      </svg>
+      <p class="help">Säulen: je Tag. Linie: kumuliert, bis {{ c.total }}.</p>
+    </figure>
+    {% endfor %}
     <table>
       <thead><tr><th>Tag</th><th class="zahl">neue Submissions</th><th class="zahl">angenommen</th><th class="zahl">Löschungen</th></tr></thead>
       {% for d in s.days %}
