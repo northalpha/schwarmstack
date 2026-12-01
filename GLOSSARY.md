@@ -57,7 +57,7 @@ Die Zeitspanne nach dem Ende der Aktion (6 Stunden), in der bereits begonnene Up
 _Avoid_: Kulanzzeit, Verlängerung
 
 **Unterbrochener Upload** (`interrupted`):
-Ein Upload, der begonnen, aber nie fertig gemeldet wurde, etwa weil der Browser geschlossen wurde. Er belegt seine angemeldete Größe, bis er fortgesetzt, abgebrochen oder nach 7 Tagen freigegeben wird. Abbrechen geht bis zum Ende der Nachfrist; fortsetzen nur, wenn der Multipart-Upload im Speicher schon angelegt ist. Gab es in den letzten Minuten noch Anfragen, läuft er vielleicht in einem anderen Fenster weiter.
+Ein Upload, der begonnen, aber nie fertig gemeldet wurde, etwa weil der Browser geschlossen wurde. Er belegt seine angemeldete Größe, bis er fortgesetzt, abgebrochen oder freigegeben wird: nach 48 Stunden ohne Aktivität bricht ihn die Aufräumung im Speicher ab (#162), nach 7 Tagen zählt ihn die Belegung auch ohne Aufräumung nicht mehr mit. Abbrechen geht bis zum Ende der Nachfrist; fortsetzen nur, wenn der Multipart-Upload im Speicher schon angelegt ist. Gab es in den letzten Minuten noch Anfragen, läuft er vielleicht in einem anderen Fenster weiter.
 _Avoid_: hängender Upload, abgebrochener Upload (das ist der Zustand danach)
 
 **Master** (`Master`):

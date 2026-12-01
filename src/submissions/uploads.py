@@ -36,6 +36,11 @@ MIN_PART_SIZE = 5 * 1024 * 1024
 _SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
 # Nach dieser Zeit gilt ein nie abgeschlossener Upload als aufgegeben (wie die Lifecycle-Regel).
 STALE_AFTER = timedelta(days=7)
+# Nach dieser Zeit ohne Aktivität (jede Signierung zählt) bricht die Aufräumung `abort_abandoned`
+# einen Upload im Speicher ab, unabhängig von der Lifecycle-Regel (#162). Getrennt von
+# `STALE_AFTER`: Das gilt weiter für die Belegung (ohne Aufräumung) und gleicht die Lifecycle-Regel.
+# Ein so abgebrochener Master gibt seine Reservierung sofort frei, wie beim Abbrechen im Browser.
+ABANDON_AFTER = timedelta(hours=48)
 # So lange nach der letzten Anfrage läuft ein Upload vielleicht noch (Teile sind mindestens
 # MIN_PART_SIZE groß, über eine langsame Leitung dauert einer ein paar Minuten).
 ACTIVE_WITHIN = timedelta(minutes=5)
@@ -67,6 +72,29 @@ def release_stale() -> None:
     Master.objects.filter(state=Master.State.UPLOADING, created_at__lt=_stale_cutoff()).update(
         state=Master.State.ABORTED
     )
+
+
+def abort_abandoned(*, dry_run: bool = False) -> int:
+    """Bricht verlassene Uploads (ohne Aktivität seit `ABANDON_AFTER`) im Speicher ab und setzt
+    sie auf „abgebrochen“. Maßgeblich ist `last_activity_at`, ersatzweise `created_at`. Ein
+    Fehler im Speicher stoppt den Lauf nicht (`abort_multipart` protokolliert nur). Gibt die Zahl
+    der betroffenen Master zurück; mit `dry_run` ändert nichts etwas.
+
+    Jeder Master wird zuerst mit einem bedingten Update beansprucht: Meldet er sich zwischen
+    Abfrage und Abbruch noch (Signierung, Abschluss), bleibt er unberührt. Reine Aufräumung, daher
+    ohne Prüfung des Zeitfensters (`_require_phase`), anders als `abort`."""
+    cutoff = timezone.now() - ABANDON_AFTER
+    abandoned = Master.objects.filter(state=Master.State.UPLOADING).filter(
+        Q(last_activity_at__lt=cutoff) | Q(last_activity_at__isnull=True, created_at__lt=cutoff)
+    )
+    if dry_run:
+        return abandoned.count()
+    count = 0
+    for master in abandoned:
+        if abandoned.filter(pk=master.pk).update(state=Master.State.ABORTED):
+            abort_multipart(master)
+            count += 1
+    return count
 
 
 def _usage_sums(prefix: str = "") -> tuple[Sum, Sum]:
