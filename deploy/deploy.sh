@@ -3,7 +3,8 @@
 # Werte kommen als Umgebungsvariablen aus dem GitHub-Environment (docs/betrieb/deployment.md).
 #
 #   1. prüft, ob alle Pflichtwerte gesetzt sind, und bricht sonst mit klarer Meldung ab
-#   2. schreibt die .env und kopiert sie mit compose.yaml und Caddyfile auf den Host
+#   2. schreibt die .env und kopiert sie mit compose.yaml und Caddyfile auf den Host, bei
+#      DEPLOY_THEME auch den Ordner themes/<name> (#191)
 #   3. führt dort auf-dem-host.sh aus (Image holen, migrieren, starten, /healthz)
 set -euo pipefail
 
@@ -50,6 +51,15 @@ if [[ -n ${BASIC_AUTH_USER:-} && -z ${BASIC_AUTH_HASH:-} ]] \
   || [[ -z ${BASIC_AUTH_USER:-} && -n ${BASIC_AUTH_HASH:-} ]]; then
   echo "::error::BASIC_AUTH_USER und BASIC_AUTH_HASH nur gemeinsam setzen." >&2
   exit 1
+fi
+
+# Optional: Theme aus deploy/themes/<name>/ mitliefern. Er liegt weder im Image noch im Release-ZIP.
+if [[ -n ${DEPLOY_THEME:-} ]]; then
+  if [[ ! $DEPLOY_THEME =~ ^[a-z0-9][a-z0-9-]*$ || ! -d themes/$DEPLOY_THEME ]]; then
+    echo "::error::DEPLOY_THEME='$DEPLOY_THEME' ist kein Ordner unter deploy/themes/." \
+      "Es gab keinen Deploy." >&2
+    exit 1
+  fi
 fi
 
 arbeit=$(mktemp -d)
@@ -101,9 +111,12 @@ ssh_optionen=(
 ziel="deploy@$DEPLOY_HOST"
 
 # Neue Dateien zuerst daneben ablegen; auf-dem-host.sh tauscht sie erst nach der Migration ein.
-ssh "${ssh_optionen[@]}" "$ziel" 'mkdir -p /opt/schwarmstack/neu' </dev/null
+ssh "${ssh_optionen[@]}" "$ziel" 'mkdir -p /opt/schwarmstack/neu && rm -rf /opt/schwarmstack/neu/theme' </dev/null
 scp -q "${ssh_optionen[@]}" compose.yaml Caddyfile auf-dem-host.sh "$arbeit/.env" \
   "$ziel:/opt/schwarmstack/neu/"
+if [[ -n ${DEPLOY_THEME:-} ]]; then
+  scp -qr "${ssh_optionen[@]}" "themes/$DEPLOY_THEME" "$ziel:/opt/schwarmstack/neu/theme"
+fi
 
 # Der Token geht über stdin, nie über die Kommandozeile des Hosts.
 # shellcheck disable=SC2029  # Werte werden hier mit %q für die Gegenseite maskiert.

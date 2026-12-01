@@ -38,6 +38,7 @@ jobs:
           REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           DOMAIN: ${{ vars.DOMAIN }}
+          DEPLOY_THEME: ${{ vars.DEPLOY_THEME }}
           ADMIN_PATH: ${{ vars.ADMIN_PATH }}
           S3_ENDPOINT_URL: ${{ vars.S3_ENDPOINT_URL }}
           S3_BUCKET: ${{ vars.S3_BUCKET }}

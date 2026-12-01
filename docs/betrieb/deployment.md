@@ -87,6 +87,7 @@ Im Repo unter *Settings → Environments* das Environment `staging` anlegen (fü
 | `LOG_LEVEL` | `INFO` (Standard) | nein |
 | `LOGIN_ATTEMPTS_MAX`, `LOGIN_ATTEMPTS_WINDOW_SECONDS` | `5`, `900` (Standard); das Zeitfenster höchstens `3600`, weil IP-Hashes nur eine Stunde bleiben (Datenschutzhinweis) | nein |
 | `COMMUNITY_ORIGINS` | Ursprünge der Community-Seite für `/zahlen.json`, kommagetrennt, z. B. `https://community.example`; `*` nur auf Staging zum Testen; leer: kein CORS-Header (Standard) | nein |
+| `DEPLOY_THEME` | Name eines Ordners unter `deploy/themes/` (z. B. `dzvf`); `deploy.sh` legt ihn nach `/opt/schwarmstack/theme`, die App liest ihn als Theme-Ordner und startet neu ([`theming.md`](theming.md)) | nein |
 | `COMMUNITY_CACHE_SECONDS` | `10` (Standard); `0` schaltet den Cache von `/zahlen.json` ab | nein |
 | `CONSENT_TEXT_VERSION` | `2026-11-25-2` (Standard) | nein |
 | `PRIVACY_CONTACT` | Kontaktadresse im Datenschutzhinweis für Fragen, Widerruf und Löschung, z. B. `datenschutz@dzvf.example` | ja |
