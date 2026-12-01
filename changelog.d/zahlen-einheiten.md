@@ -1,1 +1,1 @@
-- Community-Zahlen in Minuten und MiB: `/zahlen.json` hat zusätzlich `exposureMinutes` und `mebibytes` (ganze Zahlen, gerundet). `exposureSeconds` und `bytes` bleiben. Warum: Die Community-Seite zeigt Belichtung und Datenmenge in diesen Einheiten an und muss nicht selbst umrechnen.
+- Community-Zahlen in Minuten und MiB: `/zahlen.json` hat zusätzlich `exposureMinutes` und `megabytes` (MB, 10^6 Bytes; ganze Zahlen, gerundet). `exposureSeconds` und `bytes` bleiben. Warum: Die Community-Seite zeigt Belichtung in Minuten und Datenmenge in MB an und muss nicht selbst umrechnen.

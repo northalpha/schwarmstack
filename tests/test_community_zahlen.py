@@ -17,7 +17,7 @@ NULL = {
     "submissions": 0,
     "masters": 0,
     "bytes": 0,
-    "mebibytes": 0,
+    "megabytes": 0,
     "lights": 0,
     "exposureSeconds": 0,
     "exposureMinutes": 0,
@@ -163,7 +163,7 @@ def test_belichtung_in_minuten(bestand, sekunden, minuten):
     assert zahlen().json()["exposureMinutes"] == minuten
 
 
-def test_mebibytes_gerundet_aus_bytes(bestand):
+def test_megabytes_gerundet_aus_bytes(bestand):
     from submissions.models import Master
 
     Master.objects.filter(state=Master.State.ACCEPTED, duplicate_of__isnull=True).update(
@@ -172,4 +172,4 @@ def test_mebibytes_gerundet_aus_bytes(bestand):
     Master.objects.filter(duplicate_of__isnull=False).update(size=0)
     numbers = zahlen().json()
     assert numbers["bytes"] == 907173440
-    assert numbers["mebibytes"] == 865
+    assert numbers["megabytes"] == 907
