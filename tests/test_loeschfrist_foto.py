@@ -12,7 +12,7 @@ from django.utils import timezone
 from files import fits
 from photo_files import foto
 
-from storage import BACKUP_PREFIX, get_storage
+from storage import BACKUP_PREFIX, StorageError, get_storage
 from submissions.models import Campaign, EquipmentPhoto
 
 pytestmark = pytest.mark.django_db
@@ -94,7 +94,7 @@ def test_speicherfehler_bei_einem_foto_laesst_die_uebrigen_loeschen_und_den_lauf
 
     def delete(self, key):
         if failing["on"] and key == broken_keys[0]:
-            raise OSError("Speicher nicht erreichbar")
+            raise StorageError("Speicher nicht erreichbar")
         return original(self, key)
 
     monkeypatch.setattr(LocalStorage, "delete", delete)

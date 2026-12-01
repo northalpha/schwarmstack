@@ -8,8 +8,7 @@ from django.core.management import call_command
 from django.utils import timezone
 from uploads_helper import create, start
 
-from storage import get_storage
-from storage.local import StorageError
+from storage import StorageError, get_storage
 from submissions.models import Master
 from submissions.uploads import usage
 
@@ -136,7 +135,7 @@ def test_speicherfehler_stoppt_den_lauf_nicht(client, reference, monkeypatch):
 
     def kaputt(self, key, upload_id):
         if key == erster.key:
-            raise RuntimeError("Speicher nicht erreichbar")
+            raise StorageError("Speicher nicht erreichbar")
         return echt(self, key, upload_id)
 
     monkeypatch.setattr(type(storage), "abort_multipart", kaputt)

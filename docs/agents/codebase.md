@@ -21,6 +21,7 @@ src/
 │   ├── deletion.py        # Löschung nach Ablauf der Löschfrist (manage.py delete_after_export)
 │   ├── privacy.py         # Datenschutzhinweis je Fassung (templates/submissions/datenschutz/)
 │   ├── uploads.py         # Upload-Ablauf und seine Regeln (Details im Modul-Docstring)
+│   ├── ablage.py          # Schlüsselschema im Speicher und Begleitdateien anstoßen (#154)
 │   ├── photos.py          # Equipment-Foto bereinigen: dekodieren, nur Pixel neu schreiben (#82)
 │   ├── validation.py      # Prüfung der Master (XISF/FITS-Header), Ablehnungskategorien
 │   ├── exposure.py        # Belichtungsangaben (ADR 0010)

@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from schwarmstack import notices
 from schwarmstack.models import LoginAttempt
-from storage import BACKUP_PREFIX, get_storage
+from storage import BACKUP_PREFIX, StorageError, get_storage
 
 from . import window
 from .models import Campaign, Submission
@@ -73,7 +73,7 @@ def _delete(campaign: Campaign) -> bool:
         try:
             storage.delete(key)
             deleted += 1
-        except Exception:
+        except StorageError:
             # Der Schlüssel enthält nur die Submission-ID, nichts aus Dateien der Teilnehmenden.
             log.exception("Objekt %s ließ sich nach Ablauf der Löschfrist nicht löschen", key)
             failed += 1

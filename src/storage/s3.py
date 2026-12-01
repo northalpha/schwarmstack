@@ -7,14 +7,28 @@ lädt der Browser mit signierten Links direkt hoch (ADR 0005).
 
 import json
 from collections.abc import Iterator
+from contextlib import contextmanager
 
 import boto3
 from botocore.client import Config
 from botocore.exceptions import ClientError
 
-from . import S3Request
+from . import NotFound, S3Request, StorageError
 
 # S3-Anfrage des Browsers -> boto3-Operation
+_MISSING = {"404", "NoSuchKey", "NotFound", "NoSuchUpload"}
+
+
+@contextmanager
+def _translated():
+    """S3-Fehler als Fehler der Schnittstelle: fehlendes Objekt -> NotFound, sonst StorageError."""
+    try:
+        yield
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code")
+        raise (NotFound if code in _MISSING else StorageError)(str(exc)) from exc
+
+
 _OPERATIONS = {
     ("POST", False): "create_multipart_upload",
     ("PUT", True): "upload_part",
@@ -79,20 +93,21 @@ class S3Storage:
 
     def size(self, key: str) -> int | None:
         try:
-            return self.client.head_object(Bucket=self.bucket, Key=key)["ContentLength"]
-        except ClientError as exc:
-            if exc.response.get("Error", {}).get("Code") in {"404", "NoSuchKey", "NotFound"}:
-                return None
-            raise
+            with _translated():
+                return self.client.head_object(Bucket=self.bucket, Key=key)["ContentLength"]
+        except NotFound:
+            return None
 
     def read_head(self, key: str, length: int) -> bytes:
-        response = self.client.get_object(
-            Bucket=self.bucket, Key=key, Range=f"bytes=0-{length - 1}"
-        )
-        return response["Body"].read()
+        with _translated():
+            response = self.client.get_object(
+                Bucket=self.bucket, Key=key, Range=f"bytes=0-{length - 1}"
+            )
+            return response["Body"].read()
 
     def delete(self, key: str) -> None:
-        self.client.delete_object(Bucket=self.bucket, Key=key)
+        with _translated():
+            self.client.delete_object(Bucket=self.bucket, Key=key)
 
     def put_json(self, key: str, data: dict) -> None:
         self.client.put_object(
@@ -106,10 +121,12 @@ class S3Storage:
         self.client.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType=content_type)
 
     def read(self, key: str) -> bytes:
-        return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+        with _translated():
+            return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
 
     def abort_multipart(self, key: str, upload_id: str) -> None:
-        self.client.abort_multipart_upload(Bucket=self.bucket, Key=key, UploadId=upload_id)
+        with _translated():
+            self.client.abort_multipart_upload(Bucket=self.bucket, Key=key, UploadId=upload_id)
 
     def ensure_reachable(self) -> None:
         self._erreichbarkeit.head_bucket(Bucket=self.bucket)

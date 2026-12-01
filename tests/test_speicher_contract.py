@@ -16,8 +16,8 @@ from storage_backends import (
     moto_storage,
 )
 
-from storage import S3Request
-from storage.local import LocalStorage, StorageError
+from storage import NotFound, S3Request, StorageError
+from storage.local import LocalStorage
 
 MB = 1024 * 1024
 FIRST = bytes(range(256)) * (5 * MB // 256 + 1)  # S3 verlangt mind. 5 MB außer im letzten Teil
@@ -185,6 +185,25 @@ def test_upload_id_gilt_nur_fuer_ihren_schluessel(backend, request):
     assert browser.send("PUT", url, LAST).status >= 400
     listing = browser.send("GET", storage.presign(S3Request("GET", fremd, upload_id)))
     assert re.findall(r"<PartNumber>(\d+)</PartNumber>", listing.text) == []
+
+
+def test_fehlender_schluessel_ist_not_found(backend):
+    _, storage, _ = backend
+    k = key()
+    with pytest.raises(NotFound):
+        storage.read(k)
+    with pytest.raises(NotFound):
+        storage.read_head(k, 10)
+
+
+def test_unbekannte_upload_id_beim_abbrechen_ist_storage_error(backend):
+    _, storage, _ = backend
+    with pytest.raises(StorageError):
+        storage.abort_multipart(key(), uuid.uuid4().hex)
+
+
+def test_not_found_ist_ein_storage_error():
+    assert issubclass(NotFound, StorageError)
 
 
 def test_falscher_etag_beim_abschluss(backend):

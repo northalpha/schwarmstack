@@ -6,7 +6,7 @@ from django.db import models
 from django.utils import timezone
 from django.utils.functional import cached_property
 
-from . import exposure
+from . import ablage, exposure
 from .exposure import Source
 from .validation import Category
 
@@ -289,4 +289,4 @@ class Master(models.Model):
 
     @property
     def sidecar_key(self) -> str:
-        return self.key.rsplit(".", 1)[0] + ".json"
+        return ablage.sidecar_key(self.key)

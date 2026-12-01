@@ -19,9 +19,9 @@ from django.db.models.functions import Coalesce
 from django.template.defaultfilters import filesizeformat
 from django.utils import timezone
 
-from storage import S3Request, get_storage
+from storage import S3Request, StorageError, get_storage
 
-from . import exposure, validation, window
+from . import ablage, exposure, validation, window
 from .models import Campaign, Master, Submission
 
 # Endungen der Teilnehmenden -> Endung im Speicher
@@ -302,7 +302,7 @@ def start(submission: Submission, *, channel, filename, size) -> tuple[Master, s
             declared_size=size,
             last_activity_at=timezone.now(),
         )
-        master.key = f"{submission.reference}/{master.public_id.hex}{suffix}"
+        master.key = ablage.master_key(submission.reference, master.public_id.hex, suffix)
         master.save()
     return master, get_storage().presign(S3Request("POST", master.key))
 
@@ -329,7 +329,7 @@ def abort_multipart(master: Master) -> None:
         return
     try:
         get_storage().abort_multipart(master.key, master.upload_id)
-    except Exception:  # noqa: BLE001
+    except StorageError:
         # Schon abgeräumt (vom Browser oder durch Abschluss) oder nie angelegt; die
         # Lifecycle-Regel räumt Reste ohnehin ab. Der Aufrufer macht trotzdem weiter.
         log.info("Multipart-Upload war schon weg: %s", master.public_id)
@@ -430,7 +430,7 @@ def finish(master: Master, *, sha256) -> Master:
         master.state = Master.State.ACCEPTED
         # Belichtungsangaben aus demselben Range Request; sie stehen nicht in der Begleitdatei.
         exposure_fields = exposure.apply_header(master, exposure.read(head, suffix))
-        storage.put_json(master.sidecar_key, sidecar(master))
+        ablage.write_sidecar(master)
     else:
         master.state = Master.State.REJECTED
         master.rejection_reason = result.reason
@@ -462,30 +462,3 @@ def _check_duplicates(master: Master) -> validation.Result:
         )
     master.duplicate_of = accepted.order_by("created_at").first()
     return validation.ACCEPTED
-
-
-def sidecar(master: Master) -> dict:
-    """Angaben neben dem Master, damit die Zuordnung ohne Datenbank rekonstruierbar ist.
-
-    Die Namensnennung steht darin, wie sie an der Submission steht: Sie gibt es nur mit gültiger
-    Einwilligung (`services.update_details`), die Begleitdatei fragt nicht noch einmal nach.
-    """
-    submission = master.submission
-    return {
-        "reference": submission.reference,
-        "credit_name": submission.credit_name or None,
-        "channel": master.channel,
-        "original_name": master.original_name,
-        "size": master.size,
-        "completed_at": master.completed_at.isoformat(),
-        "master_id": master.public_id.hex,
-        "sha256": master.sha256,
-        "duplicate_of": (
-            {
-                "reference": master.duplicate_of.submission.reference,
-                "master_id": master.duplicate_of.public_id.hex,
-            }
-            if master.duplicate_of
-            else None
-        ),
-    }

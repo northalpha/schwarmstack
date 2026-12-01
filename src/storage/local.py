@@ -18,14 +18,10 @@ from django.conf import settings
 from django.core import signing
 from django.urls import reverse
 
-from . import S3Request
+from . import NotFound, S3Request, StorageError
 
 _SALT = "storage.local"
 _KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*)*$")
-
-
-class StorageError(Exception):
-    pass
 
 
 def sign_token(request: S3Request, seconds: int | None = None) -> str:
@@ -66,14 +62,14 @@ class LocalStorage:
         try:
             uuid.UUID(hex=upload_id)
         except (ValueError, TypeError) as exc:
-            raise StorageError("Unbekannter Upload") from exc
+            raise NotFound("Unbekannter Upload") from exc
         return self.root / "multipart" / upload_id
 
     def _checked_upload(self, key: str, upload_id: str) -> Path:
         directory = self._upload_dir(upload_id)
         meta = directory / "key"
         if not meta.exists() or meta.read_text() != key:
-            raise StorageError("Unbekannter Upload")
+            raise NotFound("Unbekannter Upload")
         return directory
 
     # -- Schnittstelle für den Server --------------------------------------
@@ -86,7 +82,7 @@ class LocalStorage:
         return path.stat().st_size if path.exists() else None
 
     def read_head(self, key: str, length: int) -> bytes:
-        with self._object(key).open("rb") as handle:
+        with self._open(key) as handle:
             return handle.read(length)
 
     def delete(self, key: str) -> None:
@@ -103,7 +99,8 @@ class LocalStorage:
         path.write_bytes(data)
 
     def read(self, key: str) -> bytes:
-        return self._object(key).read_bytes()
+        with self._open(key) as handle:
+            return handle.read()
 
     def abort_multipart(self, key: str, upload_id: str) -> None:
         shutil.rmtree(self._checked_upload(key, upload_id), ignore_errors=True)
@@ -127,9 +124,12 @@ class LocalStorage:
 
     def open(self, key: str):
         """Öffnet ein Objekt zum Lesen (für den lokalen Download-Endpunkt)."""
+        return self._open(key)
+
+    def _open(self, key: str):
         path = self._object(key)
         if not path.is_file():
-            raise StorageError("Objekt nicht gefunden")
+            raise NotFound("Objekt nicht gefunden")
         return path.open("rb")
 
     # -- S3-Operationen für den Browser (über den lokalen Endpunkt) ---------
