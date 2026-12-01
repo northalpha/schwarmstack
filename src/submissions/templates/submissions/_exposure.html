@@ -36,6 +36,13 @@
         </select>
         {% if m.channel_source %}<span class="source">{{ m.get_channel_source_display }}</span>{% endif %}
       </div>
+      {% else %}
+      <div class="field">
+        <span class="label">Kanal</span>
+        <span class="fixed-value">RGB</span>
+        {% if m.channel_source %}<span class="source">{{ m.get_channel_source_display }}</span>{% endif %}
+        <span class="help">Ein RGB-Master hat drei Ebenen; der Kanal lässt sich nicht ändern.</span>
+      </div>
       {% endif %}
       {% for row in p.rows %}
       <div class="field">

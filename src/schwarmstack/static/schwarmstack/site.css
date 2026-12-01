@@ -288,6 +288,8 @@ details.exposure > :last-child { margin-bottom: 1rem; }
 .exposure-values .field { margin: 0; }
 .exposure-values .field label { font-weight: 500; font-size: .82rem; color: var(--muted); }
 .exposure-values .field input { font-variant-numeric: tabular-nums; }
+.exposure-values .field .label { display: block; font-weight: 500; font-size: .82rem; color: var(--muted); }
+.exposure-values .field .fixed-value { display: block; padding: .5rem 0; }
 .exposure-values button { grid-column: 1 / -1; justify-self: start; }
 .source { display: block; margin-top: .2rem; color: var(--muted); font-size: .8rem; }
 .exposure dl { margin-top: .8rem; }
