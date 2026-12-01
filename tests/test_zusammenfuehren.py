@@ -175,7 +175,9 @@ def test_ohne_nennung_der_quelle_wird_das_ziel_anonym(participant, anonym_form, 
     assert not ziel_neu.publishes_credit
     consent = ziel_neu.consents.get(kind="publish_credit")
     assert consent.revoked_at is not None  # bleibt als Nachweis stehen
-    assert any("durch Zusammenführen" in m for m in log_messages(ziel_neu))
+    assert any(
+        "durch Zusammenführen, nicht durch Teilnehmende" in m for m in log_messages(ziel_neu)
+    )
 
 
 def test_ohne_nennung_des_ziels_bleibt_es_anonym(anonym_form, another, operator_actor):
@@ -294,7 +296,7 @@ def test_foto_nur_bei_der_quelle_wandert_mit_einwilligung_ans_ziel(
 def test_begleitdateien_nennen_das_ziel_und_die_quelle(zwei, operator_actor, storage_dir):
     ziel, quelle = zwei
     master = quelle.upload(fits(width=6), channel="R")
-    key = master.key  # die Quell-Kennung steckt im Schlüssel und bleibt es
+    key = master.key  # die Quell-ID steckt im Schlüssel und bleibt es
 
     merge(operator_actor, ziel.submission, quelle.submission)
 
@@ -390,3 +392,87 @@ def test_manifest_fuehrt_den_alias_ohne_angaben_auf(zwei, operator_actor, campai
     assert entries[quelle.reference]["merged_into"] == ziel.reference
     assert "credit_name" not in entries[quelle.reference]
     assert len(entries[ziel.reference]["masters"]) == 1
+
+
+# -- Löschfrist ---------------------------------------------------------------------
+
+
+def test_loeschfrist_loescht_auch_zusammengefuehrte_submissions(
+    zwei, operator_actor, campaign, mailoutbox, settings
+):
+    from datetime import timedelta
+
+    from django.core.management import call_command
+    from django.utils import timezone
+
+    settings.OPERATOR_EMAILS = ["betrieb@example.org"]
+    ziel, quelle = zwei
+    ziel.upload(fits(width=5), channel="L")
+    merge(operator_actor, ziel.submission, quelle.submission)
+    campaign.starts_at = timezone.now() - timedelta(days=90)
+    campaign.ends_at = timezone.now() - timedelta(days=32)
+    campaign.exported_at = timezone.now() - timedelta(days=31)
+    campaign.save()
+
+    call_command("delete_after_export")
+
+    assert Submission.objects.count() == 0
+
+
+# -- Setup, Foto-Einwilligung, Speicherfehler (Review) ---------------------------------
+
+
+def test_setup_laesst_sich_im_selben_schritt_anpassen(zwei, operator_actor):
+    ziel, quelle = zwei
+    services.merge_submissions(
+        Submission.objects.get(pk=ziel.submission.pk),
+        Submission.objects.get(pk=quelle.submission.pk),
+        actor=operator_actor,
+        setup_description="RedCat 51 und zweite Kamera",
+    )
+    assert (
+        Submission.objects.get(pk=ziel.submission.pk).setup_description
+        == "RedCat 51 und zweite Kamera"
+    )
+
+
+def test_foto_der_quelle_geht_ans_ziel_auch_wenn_dort_nur_die_einwilligung_steht(
+    zwei, operator_actor
+):
+    from django.conf import settings
+
+    from submissions.models import Consent
+
+    ziel, quelle = zwei
+    Consent.objects.create(
+        submission=ziel.submission,
+        kind=Consent.Kind.EQUIPMENT_PHOTO,
+        text_version=settings.CONSENT_TEXT_VERSION,
+    )
+    foto_quelle = _with_photo(quelle)
+
+    merge(operator_actor, ziel.submission, quelle.submission)
+
+    ziel_neu = Submission.objects.get(pk=ziel.submission.pk)
+    assert ziel_neu.photo.pk == foto_quelle.pk
+    valid = ziel_neu.consents.filter(kind="equipment_photo", revoked_at__isnull=True)
+    assert valid.count() == 1
+
+
+def test_speicherfehler_nach_dem_commit_nimmt_das_zusammenfuehren_nicht_zurueck(
+    zwei, operator_actor, monkeypatch
+):
+    from storage import StorageError
+    from submissions import ablage
+
+    def fail(submission):
+        raise StorageError("Speicher nicht erreichbar")
+
+    ziel, quelle = zwei
+    quelle.upload(fits(width=6), channel="R")
+    monkeypatch.setattr(ablage, "write_sidecars", fail)
+
+    merge(operator_actor, ziel.submission, quelle.submission)
+
+    assert Submission.objects.get(pk=quelle.submission.pk).merged_into == ziel.submission
+    assert any(quelle.reference in m for m in log_messages(ziel.submission))

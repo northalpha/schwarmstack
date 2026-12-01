@@ -42,7 +42,7 @@ def sidecar(master: "Master") -> dict:
     submission = master.submission
     return {
         "reference": submission.reference,
-        # Zusammengeführte Quellen (Ticket #31); die Schlüssel behalten ihre alte Kennung.
+        # Zusammengeführte Quellen (Ticket #31); die Schlüssel behalten die alte Submission-ID.
         "merged_from": sorted(submission.aliases.values_list("reference", flat=True)) or None,
         "credit_name": submission.credit_name or None,
         "channel": master.channel,

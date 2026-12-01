@@ -91,7 +91,7 @@ class Submission(models.Model):
         verbose_name="zusammengeführt in",
         null=True,
         blank=True,
-        on_delete=models.PROTECT,
+        on_delete=models.CASCADE,  # nur die Löschfrist löscht Zeilen (deletion.py)
         related_name="aliases",
     )
     merged_at = models.DateTimeField("zusammengeführt am", null=True, blank=True)

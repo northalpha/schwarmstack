@@ -66,7 +66,7 @@ def test_vorschau_warnt_wenn_die_nennung_entfaellt(operator_client, participant,
     page = operator_client.get(
         merge_url(participant.submission), {"quelle": anonym.reference}
     ).content.decode()
-    assert "Nennung entfällt" in page
+    assert "Namensnennung entfällt" in page
 
 
 def test_unbekannte_quelle_wird_gemeldet(operator_client, zwei):
@@ -114,3 +114,17 @@ def test_alias_zeigt_sein_ziel_und_bietet_kein_zusammenfuehren(operator_client, 
     assert ziel.reference in page
     assert merge_url(quelle.submission) not in page
     assert operator_client.get(merge_url(quelle.submission)).status_code == 404
+
+
+def test_setup_wird_im_selben_schritt_uebernommen(operator_client, zwei):
+    ziel, quelle = zwei
+    page = operator_client.get(
+        merge_url(ziel.submission), {"quelle": quelle.reference}
+    ).content.decode()
+    assert 'name="setup_description"' in page
+
+    operator_client.post(
+        merge_url(ziel.submission),
+        {"quelle": quelle.reference, "setup_description": "Neues Setup"},
+    )
+    assert Submission.objects.get(pk=ziel.submission.pk).setup_description == "Neues Setup"

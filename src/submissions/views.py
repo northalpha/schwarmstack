@@ -93,7 +93,7 @@ def privacy_notice(request, version=None):
 @require_http_methods(["GET"])
 def submission(request, reference):
     submission = _own_submission(request, reference)
-    if submission.reference != reference:  # alte Kennung einer zusammengeführten Submission
+    if submission.reference != reference:  # alte Submission-ID einer zusammengeführten Submission
         return redirect("submission", submission.reference)
     campaign = Campaign.current()
     stage = window.stage(campaign)

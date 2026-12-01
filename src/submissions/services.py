@@ -557,7 +557,7 @@ class MergePreview:
     reasons: list[str]  # Gründe, warum es nicht geht; leer, wenn es geht
     duplicates: list[Master]  # Dubletten in beiden: der jüngere Master wird gelöscht
     credit_dropped: bool  # die Namensnennung entfällt, weil nicht beide sie erteilt haben
-    photo: str  # Foto der Quelle: "", "behalten", "uebernehmen" oder "loeschen"
+    photo: str  # Foto der Quelle: "" (keines), "uebernehmen" oder "loeschen"
     used_after: int  # Belegung des Ziels nach dem Zusammenführen
     quota_exceeded: bool
 
@@ -599,10 +599,10 @@ def merge_preview(target: Submission, source: Submission) -> MergePreview:
     target_photo, source_photo = target.photo, source.photo
     if source_photo is None:
         photo = ""
-    elif target_photo is None and photo_consent(target) is None:
+    elif target_photo is None:
         photo = "uebernehmen"
     else:
-        photo = "loeschen" if target_photo is not None else "behalten"
+        photo = "loeschen"
 
     campaign = Campaign.current()
     both = Master.objects.filter(submission__in=[target, source])
@@ -619,10 +619,13 @@ def merge_preview(target: Submission, source: Submission) -> MergePreview:
     )
 
 
-def merge_submissions(target: Submission, source: Submission, *, actor: Actor) -> MergePreview:
+def merge_submissions(
+    target: Submission, source: Submission, *, actor: Actor, setup_description: str | None = None
+) -> MergePreview:
     """Führt `source` in `target` zusammen: Die Master wandern ans Ziel, die Quelle bleibt als
-    Alias (`merged_into`) und verliert Name und Setup. Nur Betreiber, bis zum endgültigen Export
-    (`NotAllowed`); sonst `MergeRefused` mit den Gründen.
+    Alias (`merged_into`) und verliert Name und Setup. Es gilt das Setup des Ziels, oder
+    `setup_description`, wenn die Betreiber es im selben Schritt anpassen. Nur Betreiber, bis zum
+    endgültigen Export (`NotAllowed`); sonst `MergeRefused` mit den Gründen.
 
     Die Namensnennung bleibt nur, wenn beide Submissions sie gültig erteilt hatten; sonst wird sie
     gelöscht und die Einwilligung des Ziels widerrufen. Dubletten zwischen beiden löscht der
@@ -654,14 +657,18 @@ def merge_submissions(target: Submission, source: Submission, *, actor: Actor) -
 
         if preview.photo == "uebernehmen":
             EquipmentPhoto.objects.filter(submission=source).update(submission=target)
-            source.consents.filter(
-                kind=Consent.Kind.EQUIPMENT_PHOTO, revoked_at__isnull=True
-            ).update(submission=target)
+            if photo_consent(target) is None:  # sonst deckt die des Ziels das Foto
+                source.consents.filter(
+                    kind=Consent.Kind.EQUIPMENT_PHOTO, revoked_at__isnull=True
+                ).update(submission=target)
         elif preview.photo == "loeschen":
             source.consents.filter(
                 kind=Consent.Kind.EQUIPMENT_PHOTO, revoked_at__isnull=True
             ).update(revoked_at=now)
 
+        if setup_description is not None and setup_description != target.setup_description:
+            target.setup_description = setup_description
+            target.save(update_fields=["setup_description"])
         source.masters.update(submission=target)
         Submission.objects.filter(merged_into=source).update(merged_into=target)
         source.merged_into = target
@@ -670,15 +677,32 @@ def merge_submissions(target: Submission, source: Submission, *, actor: Actor) -
         source.setup_description = ""
         source.save(update_fields=["merged_into", "merged_at", "credit_name", "setup_description"])
 
-    for master in preview.duplicates:
-        _delete_master(master)
-    if preview.photo == "loeschen":
-        _remove_photo(source)
-    ablage.write_sidecars(target)
+    # Die Datenbank ist geändert; das Protokoll steht deshalb vor dem Speicher, dessen Fehler den
+    # Vorgang nicht mehr zurücknehmen (die Datenbank bleibt der Maßstab).
     log(actor, target, f"Submission {source.reference} zusammengeführt")
     log(actor, source, f"In Submission {target.reference} zusammengeführt")
     if preview.credit_dropped:
-        log(actor, target, "Namensnennung entfallen (durch Zusammenführen, nicht durch Widerruf)")
+        log(
+            actor,
+            target,
+            "Namensnennung entfallen (durch Zusammenführen, nicht durch Teilnehmende)",
+        )
+    for master in preview.duplicates:
+        log(actor, target, f"Dublette {master_label(master)} gelöscht (durch Zusammenführen)")
+    if preview.photo == "loeschen":
+        log(actor, source, "Equipment-Foto gelöscht (durch Zusammenführen)")
+    try:
+        for master in preview.duplicates:
+            _delete_master(master)
+        if preview.photo == "loeschen":
+            _remove_photo(source)
+        ablage.write_sidecars(target)
+    except StorageError:
+        logger.exception(
+            "Zusammenführen %s in %s: Speicher nicht vollständig aktualisiert",
+            source.reference,
+            target.reference,
+        )
     return preview
 
 

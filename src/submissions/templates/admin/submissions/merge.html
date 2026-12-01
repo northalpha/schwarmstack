@@ -36,7 +36,7 @@ rückgängig machen.</p>
 </table>
 <h2>Folgen</h2>
 <ul>
-{% if preview.credit_dropped %}<li><strong>Nennung entfällt:</strong> Die Quelle hat keine Einwilligung zur Namensnennung erteilt. Das Ziel wird anonym und seine Einwilligung zur Namensnennung als widerrufen vermerkt. Die Person kann sie später selbst neu erteilen.</li>{% endif %}
+{% if preview.credit_dropped %}<li><strong>Namensnennung entfällt:</strong> Die Quelle hat keine Einwilligung zur Namensnennung erteilt. Das Ziel wird anonym und seine Einwilligung zur Namensnennung als widerrufen vermerkt. Die Person kann sie später selbst neu erteilen.</li>{% endif %}
 {% for master in preview.duplicates %}<li>Dublette, wird gelöscht (der jüngere der beiden): {{ master.original_name }} aus {{ master.submission }}</li>{% endfor %}
 {% if preview.photo == "loeschen" %}<li>Das Equipment-Foto der Quelle wird gelöscht und seine Einwilligung widerrufen; das Foto des Ziels bleibt.</li>{% elif preview.photo == "uebernehmen" %}<li>Das Equipment-Foto der Quelle geht mit seiner Einwilligung ans Ziel.</li>{% endif %}
 <li>Belegung des Ziels danach: {{ preview.used_after|filesizeformat }}{% if preview.quota_exceeded %} (über der Quote: bis dahin keine neuen Uploads){% endif %}.</li>
@@ -44,6 +44,8 @@ rückgängig machen.</p>
 {% if preview.possible %}
 <form method="post">{% csrf_token %}
 <input type="hidden" name="quelle" value="{{ preview.source.reference }}">
+<p><label for="id_setup_description">Setup der zusammengeführten Submission</label><br>
+<textarea name="setup_description" id="id_setup_description" rows="4" cols="60" maxlength="2000">{{ preview.target.setup_description }}</textarea></p>
 <div>
 <input type="submit" value="Ja, zusammenführen">
 <a href="{{ cancel_url }}" class="button cancel-link">Abbrechen</a>

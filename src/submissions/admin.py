@@ -4,6 +4,7 @@ Löschung, Widerruf und Master löschen sind Fachverhalten (`services`); der Adm
 löst sie aus; das Protokoll (Djangos `LogEntry`) schreiben die Operationen selbst.
 """
 
+import dataclasses
 from decimal import ROUND_HALF_UP, Decimal
 
 from django import forms
@@ -678,10 +679,15 @@ class SubmissionAdmin(admin.ModelAdmin):
         preview = services.merge_preview(target, source) if source else None
         if request.method == "POST" and preview is not None and preview.possible:
             try:
-                services.merge_submissions(target, source, actor=self._actor(request))
+                services.merge_submissions(
+                    target,
+                    source,
+                    actor=self._actor(request),
+                    setup_description=request.POST.get("setup_description"),
+                )
             except (services.MergeRefused, window.NotAllowed) as refused:
                 reasons = getattr(refused, "reasons", None) or [str(refused)]
-                preview = services.MergePreview(**{**preview.__dict__, "reasons": reasons})
+                preview = dataclasses.replace(preview, reasons=reasons)
             else:
                 self.message_user(
                     request, f"Submission {source} wurde in {target} zusammengeführt."
