@@ -213,6 +213,24 @@ def test_ungueltige_eingabe_wird_abgelehnt(participant, field, value):
     assert response.json()["error"]
 
 
+def test_rgb_master_zeigt_den_kanal_fest_und_ohne_auswahl(participant):
+    master = participant.upload(fits(planes=3), channel="RGB", filename="rgb.fits")
+
+    html = participant.page()
+    assert f'id="channel-{master.public_id}"' not in html
+    assert '<span class="fixed-value">RGB</span>' in html
+    assert "drei Ebenen" in html
+    assert participant.save_exposure(master, channel="Ha").status_code == 400
+
+
+def test_einzelkanal_master_behaelt_die_kanal_auswahl(participant):
+    master = participant.upload(fits(), channel="Ha", filename="ha.fits")
+
+    html = participant.page()
+    assert f'<select id="channel-{master.public_id}"' in html
+    assert "drei Ebenen" not in html
+
+
 def test_nach_ende_der_aktion_lehnt_die_api_aenderungen_ab(participant, campaign):
     from datetime import timedelta
 
