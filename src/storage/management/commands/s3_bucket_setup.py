@@ -99,6 +99,11 @@ def preflight_problems(storage: S3Storage, origin: str) -> list[str]:
     return problems
 
 
+# Hetzner meldet die Verweigerung als `AccessDenied`; am 01.12.2026 kam stattdessen eine
+# unlesbare Antwort, die botocore als `UnknownError` ausgibt (kein Code, kein Text).
+VERWEIGERT_CODES = ("AccessDenied", "UnknownError")
+
+
 class Command(BaseCommand):
     help = (
         "Setzt CORS-Freigabe und Lifecycle-Regel im S3-Bucket (STORAGE_BACKEND=s3) "
@@ -153,17 +158,18 @@ class Command(BaseCommand):
         """Setzt eine Bucket-Regel; verweigert der Speicher das, nur eine Warnung (#73).
 
         Hetzner lehnt seit dem 24.11.2026 Schreibzugriffe auf die Bucket-Konfiguration mit 403
-        ab. Die Regeln aus früheren Deploys bleiben im Bucket; ob die CORS-Freigabe greift,
-        entscheidet der Preflight danach.
+        ab (teils als unlesbare Antwort, `UnknownError`). Die Regeln aus früheren Deploys
+        bleiben im Bucket; ob die CORS-Freigabe greift, entscheidet der Preflight danach.
         """
         try:
             call()
         except ClientError as exc:
-            if exc.response.get("Error", {}).get("Code") != "AccessDenied":
+            code = exc.response.get("Error", {}).get("Code")
+            if code not in VERWEIGERT_CODES:
                 raise
             # ::warning:: macht die Meldung im Deploy-Job auf GitHub sichtbar.
             self.stderr.write(
-                f"::warning::{operation} vom Speicher verweigert (AccessDenied), "
+                f"::warning::{operation} vom Speicher verweigert ({code}), "
                 "die bisherige Regel im Bucket bleibt."
             )
             return False

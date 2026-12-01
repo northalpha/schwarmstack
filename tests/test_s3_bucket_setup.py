@@ -127,6 +127,19 @@ def test_verweigerte_einrichtung_nur_warnung_wenn_preflight_passt(s3, monkeypatc
     assert "PutBucketLifecycleConfiguration" in err
 
 
+def test_unlesbare_verweigerung_nur_warnung_wenn_preflight_passt(s3, monkeypatch, capsys):
+    # Hetzner antwortete am 01.12.2026 ohne lesbaren Fehler: botocore meldet `UnknownError`.
+    s3.client.put_bucket_cors(
+        Bucket=s3.bucket,
+        CORSConfiguration=s3_bucket_setup.cors_rules(["https://upload.example.com"]),
+    )
+    verweigern(s3, monkeypatch, CORS_VERWEIGERT, code="UnknownError", status=403)
+    call_command("s3_bucket_setup", "--origin", "https://upload.example.com")
+    err = capsys.readouterr().err
+    assert "::warning::PutBucketCors" in err
+    assert "UnknownError" in err
+
+
 def test_verweigerte_cors_mit_alter_freigabe_fuer_andere_domain_bricht_ab(s3, monkeypatch):
     # Etwa nach einem Domainwechsel. Einen Bucket ganz ohne Regeln lässt moto per `*` durch.
     s3.client.put_bucket_cors(
