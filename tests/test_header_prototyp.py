@@ -6,6 +6,8 @@ from pathlib import Path
 
 import files
 
+from submissions import validation
+
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "header_prototyp.py"
 
 
@@ -96,3 +98,14 @@ def test_ordner_ergibt_html_und_json(tmp_path):
     uebersicht = {(z["herkunft"], z["schluessel"]): z for z in daten["uebersicht"]}
     exptime = uebersicht[("FITS-Keyword", "EXPTIME")]
     assert (exptime["dateien"], exptime["verschiedene_werte"]) == (4, 4)
+
+
+def test_grosser_xisf_header_wird_wie_im_uploader_nachgeladen(tmp_path):
+    gross = "x" * (validation.HEAD_BYTES + 100_000)
+    datei = tmp_path / "gross.xisf"
+    datei.write_bytes(
+        files.xisf(
+            properties=[("Vorschau", "String", gross)], position=validation.HEAD_BYTES + 200_000
+        )
+    )
+    assert _prototyp().pruefe(datei) == "angenommen"

@@ -78,13 +78,23 @@ def finde(pfade: list[str]) -> list[Path]:
     return gefunden
 
 
+def _kopf(f, pfad: Path) -> bytes:
+    """Der Anfang der Datei genau wie ihn der Uploader liest (inkl. Nachladen großer XISF-Header)."""
+
+    def lesen(n: int) -> bytes:
+        f.seek(0)
+        return f.read(n)
+
+    return validation.read_head(lesen, pfad.suffix.lower())
+
+
 def pruefe(pfad: Path, kanal: str | None = None) -> str:
     """Prüft wie der Uploader (`validation.check`, erste HEAD_BYTES). Ohne Kanal reicht ein
     passender: L für eine Ebene, RGB für drei."""
     try:
         groesse = pfad.stat().st_size
         with pfad.open("rb") as f:
-            kopf = f.read(validation.HEAD_BYTES)
+            kopf = _kopf(f, pfad)
     except OSError as exc:
         return f"abgelehnt: {exc}"
     ergebnisse = [
@@ -100,9 +110,9 @@ def diagnose(pfad: Path) -> list[str]:
     """Zeigt Schritt für Schritt, woran die Uploader-Prüfung eines Headers hängt."""
     groesse = pfad.stat().st_size
     with pfad.open("rb") as f:
-        kopf = f.read(validation.HEAD_BYTES)
+        kopf = _kopf(f, pfad)
     zeilen = [
-        f"Dateigröße {groesse} Bytes, Uploader liest {len(kopf)} (Limit {validation.HEAD_BYTES})"
+        f"Dateigröße {groesse} Bytes, Uploader liest {len(kopf)} (zuerst {validation.HEAD_BYTES})"
     ]
     if pfad.suffix.lower() == ".xisf":
         if not kopf.startswith(b"XISF0100"):
