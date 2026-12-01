@@ -64,6 +64,10 @@ _Avoid_: hängender Upload, abgebrochener Upload (das ist der Zustand danach)
 Eine hochgeladene, lineare und unbearbeitete integrierte Bilddatei (XISF oder FITS, 32 Bit) für genau einen Kanal: ein Filterkanal bei Mono-Kameras, ein debayertes RGB-Bild bei Farbkameras.
 _Avoid_: Stack, Frame, Rohbild, Upload (für die Datei)
 
+**Ersetzen** (`Master.replaces`):
+Einen angenommenen Master durch eine neue Datei desselben Kanals austauschen. Der alte bleibt bestehen, bis der neue die Prüfung bestanden hat, und wird dann gelöscht; scheitert der neue, ändert sich nichts. Auf Quote und Gesamtgrenze zählt nur die Differenz. Geht wie Löschen bis zum Ende der Aktion.
+_Avoid_: Überschreiben, Austauschen, Aktualisieren
+
 **Ablage** (`ablage`):
 Das Modul, das bestimmt, unter welchem Schlüssel Master, Begleitdatei und Equipment-Foto im Speicher liegen, und die Begleitdatei zu jedem angenommenen Master schreibt. Der Speicher darunter kennt nur Schlüssel.
 _Avoid_: Dateiverwaltung, Storage-Layer

@@ -50,7 +50,7 @@
 {% if overview.rows %}
 <div class="tbl">
 <table class="masters" data-csrf="{{ csrf_token }}">
-  <thead><tr><th>Datei</th><th>Kanal</th><th>Größe</th><th>Zustand</th>{% if may_change %}<th><span class="visually-hidden">Löschen</span></th>{% endif %}</tr></thead>
+  <thead><tr><th>Datei</th><th>Kanal</th><th>Größe</th><th>Zustand</th>{% if may_change %}<th><span class="visually-hidden">Ersetzen oder löschen</span></th>{% endif %}</tr></thead>
   <tbody>
   {% for row in overview.rows %}{% with m=row.master %}
     <tr data-state="{{ m.state }}"{% if row.can_abort %} data-master-id="{{ m.public_id }}"{% endif %}{% if row.can_resume %} class="resumable" data-key="{{ m.key }}" data-upload-id="{{ m.upload_id }}" data-name="{{ m.original_name }}" data-size="{{ m.declared_size }}" data-channel="{{ m.channel }}"{% endif %}>
@@ -63,7 +63,7 @@
         <span class="status">{{ m.get_state_display }}</span>{% if m.rejection_reason %}<br><span class="reason">{{ m.rejection_reason }}</span>{% endif %}
       {% endif %}
       </td>
-      {% if may_change %}<td>{% if row.can_delete %}<a href="{% url 'delete_master' submission.reference m.public_id %}" aria-label="{{ m.original_name }} löschen">Löschen</a>{% endif %}</td>{% endif %}
+      {% if may_change %}<td>{% if row.can_replace %}<button type="button" class="replace" data-replace="{{ m.public_id }}" data-channel="{{ m.channel }}" data-channel-label="{{ m.get_channel_display }}" data-name="{{ m.original_name }}" aria-label="{{ m.original_name }} durch eine neue Datei ersetzen" hidden>Ersetzen</button> {% endif %}{% if row.can_delete %}<a href="{% url 'delete_master' submission.reference m.public_id %}" aria-label="{{ m.original_name }} löschen">Löschen</a>{% endif %}</td>{% endif %}
     </tr>
     {% if m.state == "accepted" %}
     <tr class="exposure-row"><td colspan="{% if may_change %}5{% else %}4{% endif %}">{% include "submissions/_exposure.html" with editable=row.can_edit_exposure open=False %}</td></tr>
