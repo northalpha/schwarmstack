@@ -63,7 +63,8 @@ echo "Starten"
 docker compose up --detach --remove-orphans
 
 # Wiederkehrende Aufgaben (ADR 0008, Ticket #34): Löschung nach Ablauf der Löschfrist (täglich,
-# tut vorher nichts) und IP-Hashes der Anmeldung nach einer Stunde vergessen (stündlich). Der
+# tut vorher nichts) IP-Hashes der Anmeldung nach einer Stunde vergessen (stündlich) und verlassene Uploads
+# nach 48 Stunden ohne Aktivität im Speicher abbrechen (stündlich, #162). Der
 # Benutzer deploy hat nur diese Crontab; sie wird bei jedem Deploy vollständig neu geschrieben.
 echo "Cron-Einträge schreiben"
 aufgabe() {
@@ -74,6 +75,7 @@ aufgabe() {
   echo "# Von auf-dem-host.sh geschrieben, nicht von Hand ändern."
   aufgabe "17 3 * * *" delete_after_export
   aufgabe "7 * * * *" forget_login_attempts
+  aufgabe "37 * * * *" abort_abandoned_uploads
 } | crontab -
 # Caddy liest das Caddyfile nur beim Start, und `up` erneuert den Container nur bei geänderter
 # Compose-Konfiguration. Außerdem sieht der Container nach dem `mv` oben weiter die alte Datei.
