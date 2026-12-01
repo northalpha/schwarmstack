@@ -127,3 +127,31 @@ def test_verlauf_je_tag_in_berliner_zeit(operator_client, bestand):
 
 def test_ohne_aktion_trotzdem_erreichbar(operator_client, db):
     assert operator_client.get(ADMIN).status_code == 200
+
+
+def test_verlauf_graph_fuellt_luecken_und_summiert():
+    from submissions.statistics import Day
+    from submissions.verlauf import charts
+
+    tage = [
+        Day(dt.date(2025, 1, 4), new_submissions=1),
+        Day(dt.date(2025, 1, 1), new_submissions=3),
+    ]
+    submissions, daten = charts(tage)
+    assert submissions.total == "4"
+    assert (submissions.first_day, submissions.last_day) == (
+        dt.date(2025, 1, 1),
+        dt.date(2025, 1, 4),
+    )
+    assert [b.height > 0 for b in submissions.bars] == [True, False, False, True]
+    # Linie kumuliert: endet auf voller Höhe, steigt nie.
+    ys = [float(p.split(",")[1]) for p in submissions.line.split()]
+    assert ys == sorted(ys, reverse=True) and ys[-1] == 8
+    assert daten.total == "0\xa0Bytes"
+    assert charts([]) == []
+
+
+def test_verlauf_graph_in_der_statistik(bestand, operator_client):
+    html = operator_client.get(ADMIN).content.decode()
+    assert html.count('<svg viewBox="0 0 640 180" role="img"') == 2
+    assert "Neue Submissions: 4" in html

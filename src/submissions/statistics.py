@@ -17,6 +17,7 @@ from django.urls import reverse
 from .models import Campaign, Master, Submission
 from .uploads import release_stale, usage
 from .validation import Category
+from .verlauf import Chart, charts
 
 # Der Verlauf zählt Tage in der Zeit der Betreiber, nicht in UTC.
 DAY_ZONE = ZoneInfo("Europe/Berlin")
@@ -56,6 +57,10 @@ class Statistics:
     duplicates: int
     rejections: list[RejectionRow]
     days: list[Day] = field(default_factory=list)
+
+    @property
+    def charts(self) -> list[Chart]:
+        return charts(self.days)
 
     @property
     def used(self) -> int:
