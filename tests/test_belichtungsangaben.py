@@ -340,6 +340,21 @@ def test_pixinsight_master_liefert_zeit_je_bild_und_anzahl_aus_dem_verlauf(parti
     assert "12420 s, berechnet aus 45 s × 276." in participant.page()
 
 
+def test_image_integration_liefert_die_anzahl_und_der_letzte_abschnitt_gilt(participant):
+    verlauf = (
+        '<?xml version="1.0" encoding="UTF-8"?><ProcessingHistory version="1.0">'
+        '<instance class="ImageIntegration"><parameter id="numberOfImages" value="48"/>'
+        '<table id="images" rows="48"/></instance>'
+        '<instance class="GraXpert"/></ProcessingHistory>'
+    )
+    master = participant.upload(
+        xisf(properties=[("PixInsight:ProcessingHistory", "String", verlauf)]),
+        filename="l.xisf",
+    )
+
+    assert (master.light_count, master.light_count_source) == (48, "header")
+
+
 def test_kaputter_oder_fehlender_verlauf_ergibt_keine_anzahl(participant):
     master = participant.upload(
         xisf(

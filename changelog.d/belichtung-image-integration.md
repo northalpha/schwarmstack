@@ -1,0 +1,1 @@
+- Anzahl Lights aus `ImageIntegration` (PixInsight): Der Server liest `numberOfImages` auch aus dem Abschnitt `ImageIntegration` des Verlaufs, nicht nur aus `FastIntegration`. Warum: Die meisten PixInsight-Master entstehen mit `ImageIntegration`; ihre Anzahl blieb nach #187 leer. Mit `backfill_exposure` lässt sie sich für Altbestand nachtragen.
