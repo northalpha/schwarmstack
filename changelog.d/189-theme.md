@@ -1,0 +1,1 @@
+- Aussehen anpassen (#189): Selbsthoster setzen Name und Farben mit `THEME_*` in der `.env`, legen `theme.css`, Logo und Schriften in einen Ordner `theme/` und ersetzen bei Bedarf Templates (`theme/templates/`). Die CSP bleibt unverändert. Warum: Neues Aussehen verlangte bisher ein eigenes Image.

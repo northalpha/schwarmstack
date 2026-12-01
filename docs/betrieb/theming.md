@@ -1,0 +1,56 @@
+# Aussehen anpassen
+
+Selbsthoster ändern das Aussehen der Teilnahmeseiten ohne eigenes Image (ADR 0016, #189). Die CSP bleibt dabei unverändert: Alles kommt von der App selbst, nichts von einem fremden Ursprung, nichts inline. Ohne Angaben sieht die Seite aus wie im Image.
+
+## 1. Farben und Name in der `.env`
+
+```bash
+THEME_NAME=Mein Projekt     # statt „Schwarmstack“ in Kopfzeile und Seitentiteln
+THEME_ACCENT=#ff5a36        # Knöpfe, Links, Fokusring
+THEME_BG=#050506            # Grundfarbe; Hell oder Dunkel folgt daraus
+THEME_FG=#f2f0eb            # Textfarbe (sonst Schwarz oder Weiß passend zu THEME_BG)
+THEME_MUTED=#8e8c88         # gedämpfter Text
+```
+
+- Farben sind Hex (`#rrggbb` oder `#rgb`). Alles andere stoppt den Start mit einer Meldung, die den Namen nennt.
+- Mit `THEME_BG` gilt das Schema fest (kein Wechsel nach Systemeinstellung), der Sternhimmel entfällt, Karten und Ränder werden aus `THEME_BG` und `THEME_FG` abgeleitet.
+- Die Schrift auf Knöpfen wird Schwarz oder Weiß, je nachdem, was auf `THEME_ACCENT` lesbar ist.
+
+## 2. Theme-Ordner
+
+Mit der Compose-Datei aus `deploy/self-hosting/` ist das der Ordner `./theme` neben `compose.yaml` (im Container `/data/theme`, nur lesbar). Ohne Compose: `THEME_DIR` setzen.
+
+```text
+theme/
+├── theme.css        # wird nach site.css und den THEME_*-Farben geladen
+├── logo.svg         # ersetzt die Marke in der Kopfzeile (auch logo.png, .webp, .jpg)
+├── fonts/           # z. B. serif.woff2, in theme.css per url("fonts/serif.woff2")
+└── templates/       # eigene Templates, siehe unten
+```
+
+`theme.css` überschreibt Variablen oder Regeln. Die stabilen Variablen stehen oben in [`site.css`](../../src/schwarmstack/static/schwarmstack/site.css) (`--bg`, `--fg`, `--accent`, `--font`, `--font-head`, `--radius`, …):
+
+```css
+@font-face { font-family: "Instrument Serif"; src: url("fonts/serif.woff2") format("woff2"); }
+:root { --font-head: "Instrument Serif", serif; --radius: 0; }
+h1, h2 { font-weight: 400; }
+```
+
+Ausgeliefert werden unter `/theme/<Pfad>` nur Dateien mit der Endung `.css`, `.svg`, `.png`, `.webp`, `.jpg`, `.jpeg`, `.gif`, `.ico`, `.woff2` oder `.woff`. Der Browser holt sie nach höchstens 5 Minuten neu.
+
+## 3. Eigene Templates
+
+Dateien unter `theme/templates/` ersetzen die der App mit gleichem Namen (z. B. `base.html`, `submissions/entry.html`). Mit `{% extends "base.html" %}` erweitert ein Override das Original, statt es zu ersetzen. `base.html` bietet die Blöcke `head`, `header`, `footer`, `title`, `content` und `scripts`:
+
+```django
+{# theme/templates/base.html #}
+{% extends "base.html" %}
+{% block header %}<header class="top"><a href="https://example.org/">← zurück zum Projekt</a></header>{% endblock %}
+{% block footer %}<footer class="version">Ein Projekt von Beispielverein e. V.</footer>{% endblock %}
+```
+
+Templates ändern sich erst nach einem Neustart der App (`docker compose restart app`). Ein Override sieht alle Variablen der Seite und kann Seiten brechen: Nach dem Einbau die Teilnahmeseite und den Upload einmal durchgehen. Klassen in `site.css` und Template-Inhalte können sich mit einer neuen Version ändern; stabil sind die Variablennamen und die Blöcke von `base.html`.
+
+## Externe Stylesheets
+
+Gibt es nicht (`THEME_CSS_URL` o. Ä.): Ein Stylesheet von einem anderen Ursprung bräuchte eine gelockerte CSP. Die Datei in den Theme-Ordner legen.
