@@ -6,9 +6,11 @@ welchen Master signiert wird, und nach dem Upload der Master übernommen.
 
 import logging
 import re
+from dataclasses import dataclass
 from datetime import timedelta
 from decimal import ROUND_UP, Decimal
 from pathlib import PurePosixPath
+from typing import NamedTuple
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -39,6 +41,10 @@ STALE_AFTER = timedelta(days=7)
 ACTIVE_WITHIN = timedelta(minutes=5)
 
 
+# Nur diese Master lassen sich löschen; abgelehnte und abgebrochene haben keine Datei mehr.
+DELETABLE = (Master.State.ACCEPTED, Master.State.UPLOADING)
+
+
 class UploadError(Exception):
     """Anfrage ist ungültig (HTTP 400)."""
 
@@ -51,55 +57,66 @@ class Conflict(Exception):
     """Der Master ist in einem Zustand, der das nicht erlaubt (HTTP 409)."""
 
 
+def _fresh_upload_cutoff():
+    return timezone.now() - STALE_AFTER
+
+
 def release_stale() -> None:
-    """Aufgegebene Uploads geben ihre Reservierung frei."""
+    """Aufgegebene Uploads räumen: Sie bekommen den Zustand „abgebrochen“. Reines Aufräumen: Die
+    Belegung zählt aufgegebene Uploads auch ohne diesen Aufruf nicht mehr mit (ADR 0003)."""
     Master.objects.filter(
-        state=Master.State.UPLOADING, created_at__lt=timezone.now() - STALE_AFTER
+        state=Master.State.UPLOADING, created_at__lt=_fresh_upload_cutoff()
     ).update(state=Master.State.ABORTED)
 
 
 def _usage_sums(prefix: str = "") -> tuple[Sum, Sum]:
-    """Die eine Definition der Belegung: angenommene Master mit tatsächlicher Größe,
-    laufende Uploads mit angemeldeter. `prefix` führt von einem anderen Modell zu den Mastern."""
+    """Die eine Definition der Belegung: angenommene Master mit tatsächlicher Größe, laufende
+    Uploads mit angemeldeter. Aufgegebene Uploads (älter als `STALE_AFTER`) zählen nicht, ob sie
+    schon geräumt sind oder nicht. `prefix` führt von einem anderen Modell zu den Mastern."""
     return (
         Sum(f"{prefix}size", filter=Q(**{f"{prefix}state": Master.State.ACCEPTED})),
-        Sum(f"{prefix}declared_size", filter=Q(**{f"{prefix}state": Master.State.UPLOADING})),
+        Sum(
+            f"{prefix}declared_size",
+            filter=Q(
+                **{
+                    f"{prefix}state": Master.State.UPLOADING,
+                    f"{prefix}created_at__gte": _fresh_upload_cutoff(),
+                }
+            ),
+        ),
     )
 
 
-def usage_parts(masters) -> tuple[int, int]:
-    """Belegung getrennt: (angenommen mit tatsächlicher Größe, reserviert mit angemeldeter)."""
+class Usage(NamedTuple):
+    """Belegung getrennt: angenommen (tatsächliche Größe) und reserviert (angemeldete Größe)."""
+
+    accepted: int
+    reserved: int
+
+    @property
+    def total(self) -> int:
+        return self.accepted + self.reserved
+
+
+def usage(masters) -> Usage:
+    """Belegung dieser Master, unabhängig davon, ob vorher aufgeräumt wurde."""
     accepted, reserved = _usage_sums()
     totals = masters.aggregate(accepted=accepted, reserved=reserved)
-    return totals["accepted"] or 0, totals["reserved"] or 0
+    return Usage(totals["accepted"] or 0, totals["reserved"] or 0)
 
 
 def submission_usage():
-    """Belegung je Submission als Ausdruck für `Submission.objects.annotate(used=…)`."""
+    """Dieselbe Belegung je Submission als Ausdruck für `Submission.objects.annotate(used=…)`."""
     accepted, reserved = _usage_sums("masters__")
     return Coalesce(accepted, 0) + Coalesce(reserved, 0)
-
-
-def usage(masters) -> int:
-    """Belegung: angenommene Master plus Reservierungen laufender Uploads."""
-    return sum(usage_parts(masters))
-
-
-def quota_usage(submission: Submission) -> dict:
-    """Belegung der Submission gegen ihre Quote, für die Anzeige."""
-    campaign = Campaign.current()
-    used = usage(submission.masters.all())
-    quota = campaign.quota if campaign else 0
-    return {"used": used, "quota": quota, "percent": min(100, used * 100 // quota) if quota else 0}
 
 
 def check_global_cap(global_cap: int) -> None:
     """Die Gesamtgrenze darf nicht unter die aktuelle Belegung sinken (sonst ValidationError).
 
-    Aufgegebene Uploads geben vorher ihre Reservierung frei, damit sie nicht mitzählen.
+    Aufgegebene Uploads zählen nicht mit (`usage`).
     """
-    release_stale()
-    used = usage(Master.objects.all())
+    used = usage(Master.objects.all()).total
     if global_cap < used:
         gib = (Decimal(used) / 1024**3).quantize(Decimal("0.000001"), ROUND_UP)
         raise ValidationError(
@@ -114,13 +131,13 @@ def _check_limits(campaign: Campaign, submission: Submission, size: int) -> None
         raise UploadError(
             f"Ein Master darf höchstens {filesizeformat(campaign.max_master_size)} groß sein."
         )
-    free = campaign.quota - usage(submission.masters.all())
+    free = campaign.quota - usage(submission.masters.all()).total
     if size > free:
         raise UploadError(
             f"Dieser Master passt nicht mehr in die Quote deiner Submission: "
             f"noch {filesizeformat(max(free, 0))} frei."
         )
-    if size > campaign.global_cap - usage(Master.objects.all()):
+    if size > campaign.global_cap - usage(Master.objects.all()).total:
         raise UploadError(
             "Die Gesamtgrenze der Aktion ist erreicht. Bitte melde dich beim Betreiber."
         )
@@ -138,18 +155,9 @@ def may_start(submission: Submission) -> bool:
     return not submission.is_deleted and window.allowed(window.Action.START_UPLOAD)
 
 
-def interrupted(masters):
-    """Unterbrochene Uploads, die sich noch fortsetzen oder abbrechen lassen: während der Aktion
-    und in der Nachfrist. Danach ist die Submission schreibgeschützt."""
-    if not window.allowed(window.Action.CONTINUE_UPLOAD):
-        return masters.none()
-    return masters.filter(state=Master.State.UPLOADING)
-
-
-def resumable(masters):
-    """Unterbrochene Uploads, die sich fortsetzen lassen: Der Multipart-Upload im Speicher ist
-    schon angelegt. Abbrechen lässt sich jeder unterbrochene (`interrupted`)."""
-    return interrupted(masters).exclude(upload_id="")
+def _live_uploads(masters):
+    """Master im Upload, die nicht aufgegeben sind (`STALE_AFTER`)."""
+    return masters.filter(state=Master.State.UPLOADING, created_at__gte=_fresh_upload_cutoff())
 
 
 def shows_uploader(submission: Submission) -> bool:
@@ -157,13 +165,86 @@ def shows_uploader(submission: Submission) -> bool:
     Nachfrist, zum Fortsetzen begonnener."""
     if submission.is_deleted:
         return False
-    return may_start(submission) or resumable(submission.masters.all()).exists()
+    if may_start(submission):
+        return True
+    return (
+        window.allowed(window.Action.CONTINUE_UPLOAD)
+        and _live_uploads(submission.masters.all()).exclude(upload_id="").exists()
+    )
 
 
-def recently_active(masters):
-    """Uploads, die vielleicht gerade noch laufen, etwa in einem anderen Fenster."""
-    return masters.filter(
-        state=Master.State.UPLOADING, last_activity_at__gte=timezone.now() - ACTIVE_WITHIN
+@dataclass(frozen=True)
+class MasterRow:
+    """Eine Master-Zeile der Submission-Seite mit den fertigen Urteilen."""
+
+    master: Master
+    can_abort: bool  # unterbrochener Upload, abbrechbar während der Aktion und der Nachfrist
+    can_resume: bool  # abbrechbar und der Multipart-Upload im Speicher ist schon angelegt
+    can_delete: bool  # angenommener Master, den Teilnehmende löschen dürfen
+    can_edit_exposure: bool
+    maybe_running: bool  # letzte Anfrage vor kurzem, läuft vielleicht noch in einem anderen Fenster
+
+
+@dataclass(frozen=True)
+class Overview:
+    """Alles, was Seite und API zur Belegung und zu den Mastern einer Submission wissen müssen."""
+
+    used: int
+    quota: int
+    percent: int
+    rows: list[MasterRow]
+    may_start: bool
+    show_uploader: bool
+    can_change: bool  # Teilnehmende dürfen ändern oder löschen (Spalte „Löschen“, Angaben ändern)
+
+
+def exposure_changeable_by_participant(master: Master) -> bool:
+    """Ob Teilnehmende die Belichtungsangaben dieses Masters ändern dürfen (wie
+    `services.change_exposure` es durchsetzt)."""
+    return master.state == Master.State.ACCEPTED and window.allowed(
+        window.Action.PARTICIPANT_CHANGE, submission=master.submission
+    )
+
+
+def overview(submission: Submission) -> Overview:
+    """Belegung gegen die Quote und je Master eine Zeile; aufgegebene Uploads fehlen."""
+    campaign = Campaign.current()
+    used = usage(submission.masters.all()).total
+    quota = campaign.quota if campaign else 0
+    can_continue = window.allowed(window.Action.CONTINUE_UPLOAD)
+    can_change = window.allowed(window.Action.PARTICIPANT_CHANGE, submission=submission)
+    active_since = timezone.now() - ACTIVE_WITHIN
+    live = _live_uploads(submission.masters.all())
+    live_ids = set(live.values_list("pk", flat=True)) if can_continue else set()
+    rows = []
+    for master in submission.masters.exclude(state=Master.State.ABORTED).order_by(
+        "created_at", "pk"
+    ):
+        uploading = master.state == Master.State.UPLOADING
+        if uploading and master.created_at < _fresh_upload_cutoff():
+            continue  # aufgegeben, nur noch nicht geräumt
+        can_abort = master.pk in live_ids
+        rows.append(
+            MasterRow(
+                master=master,
+                can_abort=can_abort,
+                can_resume=can_abort and bool(master.upload_id),
+                # Ein Master im Upload wird abgebrochen, nicht gelöscht.
+                can_delete=can_change and master.state in DELETABLE and not can_abort,
+                can_edit_exposure=exposure_changeable_by_participant(master),
+                maybe_running=can_abort
+                and master.last_activity_at is not None
+                and master.last_activity_at >= active_since,
+            )
+        )
+    return Overview(
+        used=used,
+        quota=quota,
+        percent=min(100, used * 100 // quota) if quota else 0,
+        rows=rows,
+        may_start=may_start(submission),
+        show_uploader=shows_uploader(submission),
+        can_change=can_change,
     )
 
 

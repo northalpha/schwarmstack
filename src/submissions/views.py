@@ -10,15 +10,6 @@ from . import access, delivery, privacy, services, uploads, window
 from .forms import CreditForm, DetailsForm, PhotoForm, SubmissionForm
 from .models import Campaign, Master, Submission
 from .services import create_submission
-from .uploads import (
-    interrupted,
-    may_start,
-    quota_usage,
-    recently_active,
-    release_stale,
-    resumable,
-    shows_uploader,
-)
 
 
 def _refused_as_unchangeable(view):
@@ -103,10 +94,8 @@ def privacy_notice(request, version=None):
 def submission(request, reference):
     submission = _own_submission(request, reference)
     campaign = Campaign.current()
-    release_stale()
     stage = window.stage(campaign)
-    masters = submission.masters.all()
-    abortable = interrupted(masters)
+    overview = uploads.overview(submission)
     can_add = window.allowed(window.Action.START_UPLOAD, campaign=campaign) and access.has_room(
         len(_held(request))
     )
@@ -118,20 +107,16 @@ def submission(request, reference):
             "submission": submission,
             "own": _own(request),
             "can_add": can_add,
-            "masters": masters.exclude(state=Master.State.ABORTED),
-            "abortable_ids": set(abortable.values_list("pk", flat=True)),
-            "deletable_ids": set(
-                masters.filter(state__in=services.DELETABLE).values_list("pk", flat=True)
-            ),
-            "resumable_ids": set(resumable(masters).values_list("pk", flat=True)),
-            "active_ids": set(recently_active(abortable).values_list("pk", flat=True)),
+            "overview": overview,
             "stage": stage.name.lower(),
-            "show_uploader": shows_uploader(submission),
-            "may_start": may_start(submission),
-            "may_change": window.allowed(window.Action.PARTICIPANT_CHANGE, submission=submission),
+            "show_uploader": overview.show_uploader,
+            "may_start": overview.may_start,
+            "may_change": overview.can_change,
             "may_revoke": services.consent_revocable_by_participant(submission) is not None,
             "may_grant": services.consent_grantable_by_participant(submission),
-            **quota_usage(submission),
+            "used": overview.used,
+            "quota": overview.quota,
+            "percent": overview.percent,
             "max_master_size": campaign.max_master_size if campaign else 0,
             "min_part_size": uploads.MIN_PART_SIZE,
             "max_parts": uploads.MAX_PARTS,

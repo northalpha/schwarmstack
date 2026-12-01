@@ -122,7 +122,7 @@ class CampaignAdmin(admin.ModelAdmin):
 
     @admin.display(description="Belegung")
     def current_usage(self, obj):
-        return filesizeformat(uploads.usage(Master.objects.all()))
+        return filesizeformat(uploads.usage(Master.objects.all()).total)
 
     def changelist_view(self, request, extra_context=None):
         campaign = Campaign.current()

@@ -47,29 +47,28 @@
 {% endif %}
 <section class="card">
 <h2>Master</h2>
-{% if masters %}
+{% if overview.rows %}
 <div class="tbl">
 <table class="masters" data-csrf="{{ csrf_token }}">
   <thead><tr><th>Datei</th><th>Kanal</th><th>Größe</th><th>Zustand</th>{% if may_change %}<th><span class="visually-hidden">Löschen</span></th>{% endif %}</tr></thead>
   <tbody>
-  {% for m in masters %}
-    <tr data-state="{{ m.state }}"{% if m.pk in abortable_ids %} data-master-id="{{ m.public_id }}"{% endif %}{% if m.pk in resumable_ids %} class="resumable" data-key="{{ m.key }}" data-upload-id="{{ m.upload_id }}" data-name="{{ m.original_name }}" data-size="{{ m.declared_size }}" data-channel="{{ m.channel }}"{% endif %}>
+  {% for row in overview.rows %}{% with m=row.master %}
+    <tr data-state="{{ m.state }}"{% if row.can_abort %} data-master-id="{{ m.public_id }}"{% endif %}{% if row.can_resume %} class="resumable" data-key="{{ m.key }}" data-upload-id="{{ m.upload_id }}" data-name="{{ m.original_name }}" data-size="{{ m.declared_size }}" data-channel="{{ m.channel }}"{% endif %}>
       <td>{{ m.original_name }}</td><td>{{ m.get_channel_display }}</td><td>{{ m.size|default:m.declared_size|filesizeformat }}</td>
       <td>
-      {% if m.pk in abortable_ids %}{% url 'upload_abort' submission.reference m.public_id as abort_url %}
-        <span class="status">{% if m.pk in active_ids %}läuft gerade oder wurde eben unterbrochen{% else %}unterbrochen{% endif %}{% if m.pk in resumable_ids %}<br><span class="help">Wähle die Datei erneut aus, um fortzusetzen.</span>{% endif %}</span>
-        <form method="post" action="{{ abort_url }}" class="abort"{% if m.pk in active_ids %} data-confirm="Läuft dieser Upload noch in einem anderen Fenster, bricht er dort ab. Trotzdem abbrechen?"{% endif %}>{% csrf_token %}<button type="submit" class="abort" data-abort-url="{{ abort_url }}">Abbrechen</button></form>
+      {% if row.can_abort %}{% url 'upload_abort' submission.reference m.public_id as abort_url %}
+        <span class="status">{% if row.maybe_running %}läuft gerade oder wurde eben unterbrochen{% else %}unterbrochen{% endif %}{% if row.can_resume %}<br><span class="help">Wähle die Datei erneut aus, um fortzusetzen.</span>{% endif %}</span>
+        <form method="post" action="{{ abort_url }}" class="abort"{% if row.maybe_running %} data-confirm="Läuft dieser Upload noch in einem anderen Fenster, bricht er dort ab. Trotzdem abbrechen?"{% endif %}>{% csrf_token %}<button type="submit" class="abort" data-abort-url="{{ abort_url }}">Abbrechen</button></form>
       {% else %}
         <span class="status">{{ m.get_state_display }}</span>{% if m.rejection_reason %}<br><span class="reason">{{ m.rejection_reason }}</span>{% endif %}
       {% endif %}
       </td>
-      {# Ein Master im Upload wird abgebrochen, nicht gelöscht: Das geht auch in der Nachfrist. #}
-      {% if may_change %}<td>{% if m.pk in deletable_ids and m.pk not in abortable_ids %}<a href="{% url 'delete_master' submission.reference m.public_id %}" aria-label="{{ m.original_name }} löschen">Löschen</a>{% endif %}</td>{% endif %}
+      {% if may_change %}<td>{% if row.can_delete %}<a href="{% url 'delete_master' submission.reference m.public_id %}" aria-label="{{ m.original_name }} löschen">Löschen</a>{% endif %}</td>{% endif %}
     </tr>
     {% if m.state == "accepted" %}
-    <tr class="exposure-row"><td colspan="{% if may_change %}5{% else %}4{% endif %}">{% include "submissions/_exposure.html" with editable=may_change open=False %}</td></tr>
+    <tr class="exposure-row"><td colspan="{% if may_change %}5{% else %}4{% endif %}">{% include "submissions/_exposure.html" with editable=row.can_edit_exposure open=False %}</td></tr>
     {% endif %}
-  {% endfor %}
+  {% endwith %}{% endfor %}
   </tbody>
 </table>
 </div>
