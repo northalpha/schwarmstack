@@ -73,7 +73,8 @@ _CREATOR_PROPERTY = "XISF:CreatorApplication"
 # `HeaderValues.keywords` unter dem Namen, der hier steht.
 FRAME_TIME = "Instrument:FrameExposureTime"
 HISTORY_PROPERTY = "PixInsight:ProcessingHistory"
-IMAGE_COUNT = "FastIntegration:numberOfImages"
+IMAGE_COUNT = "Integration:numberOfImages"
+_INTEGRATIONS = ("FastIntegration", "ImageIntegration")
 _XISF_PROPERTIES = {p for p in _FITS_TO_XISF.values() if p} | {
     _CREATOR_PROPERTY,
     FRAME_TIME,
@@ -210,9 +211,11 @@ def _read_xisf(head: bytes) -> HeaderValues:
 
 
 def _history_image_count(history: str) -> str | None:
-    """`numberOfImages` aus dem Abschnitt `FastIntegration` des PixInsight-Verlaufs. Der Verlauf
-    ist XML; ist er kaputt oder (bei sehr langem Verlauf) abgeschnitten, gibt es keinen Wert.
-    Kommt der Abschnitt mehrfach vor, gilt der letzte: die zuletzt gebildete Integration."""
+    """`numberOfImages` aus dem Abschnitt `FastIntegration` oder `ImageIntegration` des
+    PixInsight-Verlaufs. Der Verlauf ist XML; ist er kaputt oder (bei sehr langem Verlauf)
+    abgeschnitten, gibt es keinen Wert. Kommt ein Abschnitt mehrfach vor, gilt der letzte: die
+    zuletzt gebildete Integration. Ohne Integration (z. B. RGB aus ChannelCombination) gibt es
+    keinen Wert."""
     if not history.strip():
         return None
     try:
@@ -221,7 +224,7 @@ def _history_image_count(history: str) -> str | None:
         return None
     found = None
     for section in root.iter():
-        if "FastIntegration" not in (section.get(a) for a in ("class", "id", "name")):
+        if section.get("class") not in _INTEGRATIONS:
             continue
         for parameter in section.iter():
             if parameter.get("id") == "numberOfImages":
