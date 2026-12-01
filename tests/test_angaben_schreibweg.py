@@ -9,8 +9,8 @@ from files import fits
 from uploads_helper import Participant
 
 from submissions import services
+from submissions.ablage import sidecar
 from submissions.models import Consent, Submission
-from submissions.uploads import sidecar
 
 pytestmark = pytest.mark.django_db
 

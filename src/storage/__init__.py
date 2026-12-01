@@ -7,6 +7,7 @@ signierte Links für einzelne S3-Anfragen aus und liest danach Größe und Heade
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Protocol
 
 from django.conf import settings
@@ -15,6 +16,14 @@ from django.core.exceptions import ImproperlyConfigured
 # Eigener Pfad für die Sicherungen der Datenbank (ADR 0006). Die Löschung nach der Löschfrist
 # lässt ihn stehen; die Sicherungen laufen von selbst aus.
 BACKUP_PREFIX = "sicherungen/"
+
+
+class StorageError(Exception):
+    """Gemeinsamer Fehler beider Adapter; Aufrufer fangen ihn, nie ein blankes `Exception`."""
+
+
+class NotFound(StorageError):
+    """Das Objekt (oder der Multipart-Upload) gibt es im Speicher nicht."""
 
 
 @dataclass(frozen=True)
@@ -61,21 +70,37 @@ class Storage(Protocol):
 
 
 def get_storage() -> Storage:
-    backend = settings.STORAGE_BACKEND
+    """Der Adapter zu den aktuellen Einstellungen; er wird geteilt, solange sie gleich bleiben
+    (der S3-Adapter baut beim Anlegen zwei boto3-Clients)."""
+    return _build(
+        settings.STORAGE_BACKEND,
+        str(getattr(settings, "STORAGE_LOCAL_DIR", "")),
+        settings.S3_BUCKET,
+        settings.S3_ENDPOINT_URL,
+        settings.S3_REGION,
+        settings.S3_ACCESS_KEY_ID,
+        settings.S3_SECRET_ACCESS_KEY,
+        settings.S3_ADDRESSING_STYLE,
+        settings.UPLOAD_LINK_SECONDS,
+    )
+
+
+@lru_cache(maxsize=4)
+def _build(backend, local_dir, bucket, endpoint_url, region, key_id, secret, style, link_seconds):
     if backend == "local":
         from .local import LocalStorage
 
-        return LocalStorage(settings.STORAGE_LOCAL_DIR)
+        return LocalStorage(local_dir)
     if backend == "s3":
         from .s3 import S3Storage
 
         return S3Storage(
-            bucket=settings.S3_BUCKET,
-            endpoint_url=settings.S3_ENDPOINT_URL,
-            region=settings.S3_REGION,
-            access_key_id=settings.S3_ACCESS_KEY_ID,
-            secret_access_key=settings.S3_SECRET_ACCESS_KEY,
-            addressing_style=settings.S3_ADDRESSING_STYLE,
-            link_seconds=settings.UPLOAD_LINK_SECONDS,
+            bucket=bucket,
+            endpoint_url=endpoint_url,
+            region=region,
+            access_key_id=key_id,
+            secret_access_key=secret,
+            addressing_style=style,
+            link_seconds=link_seconds,
         )
     raise ImproperlyConfigured(f"Unbekannter Speicher: {backend!r}")

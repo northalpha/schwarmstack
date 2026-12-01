@@ -8,7 +8,6 @@ fragen nach, leiten weiter und zeigen das Ergebnis.
 """
 
 import logging
-import uuid
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
@@ -21,12 +20,12 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from schwarmstack import notices
-from storage import get_storage
+from storage import StorageError, get_storage
 
-from . import exposure, references, validation, window
+from . import ablage, exposure, references, validation, window
 from .models import Campaign, Consent, EquipmentPhoto, Master, Submission
 from .photos import CleanPhoto
-from .uploads import DELETABLE, abort_multipart, sidecar
+from .uploads import DELETABLE, abort_multipart
 from .window import Action, NotAllowed
 
 logger = logging.getLogger(__name__)
@@ -175,11 +174,9 @@ def _delete_master(master: Master) -> None:
     Ein Master im Upload wird über das Speicher-Modul abgebrochen. Zeigen andere Master als
     Dublette auf ihn, wird der früheste von ihnen zum Original.
     """
-    storage = get_storage()
     if master.state == Master.State.UPLOADING:
         abort_multipart(master)
-    storage.delete(master.key)
-    storage.delete(master.sidecar_key)
+    ablage.delete_master_objects(master)
 
     with transaction.atomic():
         duplicates = list(master.duplicates.order_by("created_at"))
@@ -193,16 +190,7 @@ def _delete_master(master: Master) -> None:
         master.delete()
     for duplicate in duplicates:
         if duplicate.state == Master.State.ACCEPTED:
-            storage.put_json(duplicate.sidecar_key, sidecar(duplicate))
-
-
-def _write_sidecars(submission: Submission) -> None:
-    """Begleitdateien aller angenommenen Master neu schreiben, damit die Zuordnung ohne Datenbank
-    stimmt (ADR 0006). Die Begleitdatei vertraut `credit_name`: Den Namen gibt es nur mit gültiger
-    Einwilligung, dafür sorgen die Schreibwege (`update_details`, `grant_credit`, `revoke`)."""
-    storage = get_storage()
-    for master in submission.masters.filter(state=Master.State.ACCEPTED):
-        storage.put_json(master.sidecar_key, sidecar(master))
+            ablage.write_sidecar(duplicate)
 
 
 def _amendment(submission: Submission, what: str) -> None:
@@ -265,7 +253,7 @@ def update_details(
     revoked = revoke_credit and consent is not None
     if not changed and not revoked:
         return False
-    _write_sidecars(current)
+    ablage.write_sidecars(current)
     if revoked:
         _credit_revoked(consent, actor)
     if changed:
@@ -294,12 +282,6 @@ def photo_consent_needed(submission: Submission) -> bool:
     return consent is None or consent.text_version != settings.CONSENT_TEXT_VERSION
 
 
-def _new_photo_keys(submission: Submission) -> tuple[str, str]:
-    """Objekt-Schlüssel aus Submission-ID und Zufalls-ID, nie aus Eingaben."""
-    token = uuid.uuid4().hex
-    return f"{submission.reference}/foto-{token}.jpg", f"{submission.reference}/foto-{token}-t.jpg"
-
-
 def _store_photo(submission: Submission, photo: CleanPhoto) -> list[str]:
     """Legt Foto und Thumbnail im Speicher ab und ersetzt den Datensatz der Submission.
 
@@ -307,7 +289,7 @@ def _store_photo(submission: Submission, photo: CleanPhoto) -> list[str]:
     alles andere gespeichert ist. Scheitert etwas, bleibt nichts Neues im Speicher liegen.
     """
     storage = get_storage()
-    key, thumbnail_key = _new_photo_keys(submission)
+    key, thumbnail_key = ablage.photo_keys(submission.reference)
     storage.put_bytes(key, photo.photo, "image/jpeg")
     try:
         storage.put_bytes(thumbnail_key, photo.thumbnail, "image/jpeg")
@@ -316,7 +298,7 @@ def _store_photo(submission: Submission, photo: CleanPhoto) -> list[str]:
         if old:
             old.delete()
         EquipmentPhoto.objects.create(submission=submission, key=key, thumbnail_key=thumbnail_key)
-    except Exception:
+    except Exception:  # noqa: BLE001
         # Aufräumen am Speicher; der eigentliche Fehler wird gleich weitergereicht.
         logger.exception("Equipment-Foto der Submission %s nicht gespeichert", submission.reference)
         _delete_quietly([key, thumbnail_key])
@@ -329,7 +311,7 @@ def _delete_quietly(keys: list[str]) -> None:
     for key in keys:
         try:
             storage.delete(key)
-        except Exception:
+        except StorageError:
             # Aufräumen: Der Fehler, der dazu führte, zählt mehr; der Schlüssel enthält nichts
             # aus der Datei der Teilnehmenden.
             logger.warning("Objekt %s ließ sich nicht löschen", key)
@@ -473,7 +455,7 @@ def revoke(consent: Consent, *, actor: Actor) -> bool:
             Submission.objects.filter(pk=consent.submission_id).update(credit_name="")
             consent.submission.credit_name = ""
     if consent.kind == Consent.Kind.PUBLISH_CREDIT:
-        _write_sidecars(consent.submission)
+        ablage.write_sidecars(consent.submission)
     _credit_revoked(consent, actor)
     return True
 
@@ -534,7 +516,7 @@ def grant_credit(submission: Submission, credit_name: str) -> Consent | None:
             submission.save(update_fields=["credit_name"])
     except IntegrityError:  # gleichzeitig erlaubt: je Zweck gilt höchstens eine gültige
         return None
-    _write_sidecars(submission)
+    ablage.write_sidecars(submission)
     log(PARTICIPANT, submission, "Namensnennung erlaubt")
     return consent
 
@@ -567,7 +549,7 @@ def change_exposure(master: Master, data: dict, *, actor: Actor) -> None:
     if changed:
         master.save(update_fields=changed)
     if "channel" in changed:  # die Begleitdatei nennt den Kanal
-        get_storage().put_json(master.sidecar_key, sidecar(master))
+        ablage.write_sidecar(master)
     if changed:
         names = ", ".join(_field_label(name) for name in changed)
         log(

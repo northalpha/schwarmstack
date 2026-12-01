@@ -15,8 +15,8 @@ from django.http import (
 )
 from django.views.decorators.csrf import csrf_exempt
 
-from . import get_storage
-from .local import StorageError, read_token
+from . import NotFound, StorageError, get_storage
+from .local import LocalStorage, read_token
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,8 @@ def local_s3(request, token):
         return HttpResponseForbidden("Link gilt nicht für diese Methode")
 
     storage = get_storage()
+    if not isinstance(storage, LocalStorage):  # nur mit lokalem Speicher eingehängt
+        raise Http404
     key, upload_id = signed.key, signed.upload_id
     try:
         if request.method == "POST" and upload_id is None:
@@ -67,7 +69,7 @@ def local_s3(request, token):
         if request.method == "GET" and upload_id is None:
             try:
                 return FileResponse(storage.open(key), as_attachment=True)
-            except StorageError as exc:
+            except NotFound as exc:
                 raise Http404 from exc
         if request.method == "GET":
             parts = "".join(
