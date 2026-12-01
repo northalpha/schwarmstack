@@ -1,0 +1,1 @@
+- Belichtungsangaben aus PixInsight-Mastern: Der Server liest die Zeit je Einzelbild (`Instrument:FrameExposureTime`) und die Anzahl Lights (`numberOfImages` im Abschnitt `FastIntegration` von `PixInsight:ProcessingHistory`) aus dem XISF-Header. Warum: PixInsight schreibt weder `STACKCNT` noch eine eindeutige `EXPTIME`; die Gesamtzeit lässt sich aus beiden Werten vorschlagen.

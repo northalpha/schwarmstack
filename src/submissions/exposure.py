@@ -68,7 +68,17 @@ _FITS_TO_XISF = {
 }
 _FILTER_KEYS = ("FILTER", "FILT-1", "INSFLNAM")
 _CREATOR_PROPERTY = "XISF:CreatorApplication"
-_XISF_PROPERTIES = {p for p in _FITS_TO_XISF.values() if p} | {_CREATOR_PROPERTY}
+# Nur in XISF (PixInsight): Belichtung je Einzelbild (eindeutig, anders als EXPTIME) und der
+# Verlauf der Bearbeitung, aus dem die Anzahl der integrierten Bilder kommt. Beide landen in
+# `HeaderValues.keywords` unter dem Namen, der hier steht.
+FRAME_TIME = "Instrument:FrameExposureTime"
+HISTORY_PROPERTY = "PixInsight:ProcessingHistory"
+IMAGE_COUNT = "FastIntegration:numberOfImages"
+_XISF_PROPERTIES = {p for p in _FITS_TO_XISF.values() if p} | {
+    _CREATOR_PROPERTY,
+    FRAME_TIME,
+    HISTORY_PROPERTY,
+}
 # Diese Schlüssel werden auf Widersprüche zwischen XISF-Property und FITS-Keyword geprüft.
 _CONFLICT_KEYS = ("EXPTIME", "INSTRUME", "TELESCOP", "FILTER")
 # Zu welchen Feldern ein Widerspruch gehört; ist eines davon von Hand gesetzt, ist er erledigt.
@@ -173,6 +183,10 @@ def _read_xisf(head: bytes) -> HeaderValues:
 
     # Die XISF-Property hat Vorrang vor dem eingebetteten FITS-Keyword.
     keywords = dict(fits_keywords)
+    if properties.get(FRAME_TIME):
+        keywords[FRAME_TIME] = properties[FRAME_TIME]
+    if (count := _history_image_count(properties.get(HISTORY_PROPERTY, ""))) is not None:
+        keywords[IMAGE_COUNT] = count
     conflicts = {}
     for keyword, property_id in _FITS_TO_XISF.items():
         if property_id is None or not properties.get(property_id):
@@ -193,6 +207,27 @@ def _read_xisf(head: bytes) -> HeaderValues:
         if value
     )
     return HeaderValues(keywords=keywords, creators=creators, conflicts=conflicts)
+
+
+def _history_image_count(history: str) -> str | None:
+    """`numberOfImages` aus dem Abschnitt `FastIntegration` des PixInsight-Verlaufs. Der Verlauf
+    ist XML; ist er kaputt oder (bei sehr langem Verlauf) abgeschnitten, gibt es keinen Wert.
+    Kommt der Abschnitt mehrfach vor, gilt der letzte: die zuletzt gebildete Integration."""
+    if not history.strip():
+        return None
+    try:
+        root = fromstring(history.encode())
+    except (ParseError, DefusedXmlException, ValueError):
+        return None
+    found = None
+    for section in root.iter():
+        if "FastIntegration" not in (section.get(a) for a in ("class", "id", "name")):
+            continue
+        for parameter in section.iter():
+            if parameter.get("id") == "numberOfImages":
+                value = parameter.get("value")
+                found = (value if value is not None else parameter.text or "").strip()
+    return found or None
 
 
 def _same(a: str, b: str) -> bool:
@@ -294,10 +329,17 @@ def interpret(header: HeaderValues) -> FromHeader:
         values[TOTAL] = total
     if (count := light_count(keywords.get("STACKCNT"))) is not None:
         values[COUNT] = count
+    if (count := light_count(keywords.get(IMAGE_COUNT))) is not None:
+        values.setdefault(COUNT, count)
+    frame = seconds(keywords.get(FRAME_TIME))
+    if frame is not None:
+        values[PER_LIGHT] = frame  # eindeutig: gilt vor jeder Deutung von EXPTIME
     exptime = seconds(keywords.get("EXPTIME"))
     unknown_exptime = None
     if exptime is not None:
-        if meaning is None:
+        if frame is not None and meaning is None:
+            pass  # die Zeit je Einzelbild steht fest, nach EXPTIME muss niemand mehr gefragt werden
+        elif meaning is None:
             unknown_exptime = exptime
         else:
             # LIVETIME hat Vorrang: EXPTIME füllt nur, was noch leer ist.
