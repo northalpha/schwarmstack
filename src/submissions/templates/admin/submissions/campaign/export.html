@@ -5,7 +5,7 @@
 {% url 'operator:submissions_campaign_export_download_list' original.pk as list_url %}
 {% if not original.exported_at %}
 <h2>Vorläufiger Export</h2>
-<p>Das Manifest mit allen Submissions, angenommenen Mastern und Einwilligungen nach heutigem Stand, ohne Download-Links. Stichproben gehen über den Download einzelner Master in der Submission.</p>
+<p>Das Manifest mit allen Submissions, angenommenen Mastern (samt Belichtungsangaben) und Einwilligungen nach heutigem Stand, ohne Download-Links. Stichproben gehen über den Download einzelner Master in der Submission.</p>
 <p><a class="button" href="{{ manifest_url }}">Manifest herunterladen (vorläufig)</a></p>
 
 <h2>Endgültiger Export</h2>

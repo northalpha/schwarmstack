@@ -7,7 +7,7 @@ from admin_helper import ADMIN, log_messages
 from django.utils import timezone
 from files import fits, xisf
 
-from submissions import services
+from submissions import exposure, services
 from submissions.models import Campaign, Consent
 
 pytestmark = pytest.mark.django_db
@@ -59,6 +59,14 @@ def test_vorlaeufiger_export_enthaelt_submissions_und_master_ohne_links(
     assert exported["sha256"] == master.sha256
     assert exported["duplicate_of"] is None
     assert exported["path"] == f"{participant.reference}/Ha_{master.public_id.hex[:8]}.fits"
+    assert exported["exposure"] == exposure.manifest_values(master)
+    assert set(exported["exposure"]) >= {
+        "total_exposure",
+        "light_count",
+        "creator",
+        "channel_source",
+    }
+    assert exported["exposure"]["total_exposure"] == {"value": None, "source": ""}
     assert "url" not in exported
     assert any("Vorläufiger Export" in m for m in log_messages())
 
@@ -183,6 +191,7 @@ def test_nach_dem_endgueltigen_export_manifest_mit_links_und_download_liste(
     assert data["final"] is True
     assert data["campaign"]["deletes_at"]
     exported = by_reference(data)[participant.reference]["masters"][0]
+    assert exported["exposure"] == exposure.manifest_values(master)
     # Der Link liefert genau diesen Master.
     response = operator_client.get(exported["url"])
     assert response.status_code == 200

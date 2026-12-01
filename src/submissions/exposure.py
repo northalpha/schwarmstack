@@ -586,7 +586,7 @@ def choose_exptime_meaning(master, name: str) -> list[str]:
 
 
 def manifest_values(master) -> dict:
-    """Belichtungsangaben eines Masters für Manifest und Export (#34), die aus der Datenbank
+    """Belichtungsangaben eines Masters für Manifest und Export (#155), die aus der Datenbank
     lesen. In der Begleitdatei stehen sie bewusst nicht (ADR 0010)."""
     entry: dict[str, object] = {}
     for name in FIELDS:
