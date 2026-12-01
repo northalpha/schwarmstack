@@ -452,7 +452,7 @@ def finish(master: Master, *, sha256) -> Master:
             validation.Category.SIZE, "Die Größe weicht von der angemeldeten ab."
         )
     else:
-        head = storage.read_head(master.key, validation.HEAD_BYTES)
+        head = validation.read_head(lambda n: storage.read_head(master.key, n), suffix)
         result = validation.check(
             head,
             suffix=suffix,

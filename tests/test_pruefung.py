@@ -6,6 +6,7 @@ import pytest
 from files import fits, xisf
 from uploads_helper import PART_SIZE, complete, create, finish, send_parts, sign, start, upload
 
+from submissions import validation
 from submissions.models import Master
 
 pytestmark = pytest.mark.django_db
@@ -148,3 +149,14 @@ def test_erneute_fertig_meldung_aendert_nichts(client, reference):
     second = finish(client, reference, body["masterId"]).json()
     assert first["state"] == second["state"] == "rejected"
     assert first["reason"] == second["reason"]
+
+
+def test_xisf_mit_header_ueber_1_mib_wird_angenommen(client, reference, storage_dir):
+    """Ein gültiger XISF-Master mit großem XML-Header (z. B. eingebettete Vorschau) wird
+    angenommen: Der Header wird gezielt nachgeladen, nicht bei HEAD_BYTES abgeschnitten."""
+    gross = "x" * (validation.HEAD_BYTES + 100_000)
+    data = xisf(
+        properties=[("Vorschau", "String", gross)], position=validation.HEAD_BYTES + 200_000
+    )
+    response = upload(client, reference, data, channel="L", filename="m.xisf")
+    assert response.json()["state"] == "accepted", response.json()
