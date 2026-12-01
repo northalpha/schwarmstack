@@ -20,6 +20,8 @@ services:
     volumes:
       # SQLite auf der lokalen Platte des Hosts (ADR 0006).
       - ./data:/data
+      # Optional: Theme, das deploy.sh bei gesetztem DEPLOY_THEME mitbringt (docs/betrieb/theming.md).
+      - ./theme:/data/theme:ro
     restart: unless-stopped
     logging: *logging
 

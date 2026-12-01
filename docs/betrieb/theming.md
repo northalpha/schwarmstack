@@ -55,7 +55,9 @@ Templates ändern sich erst nach einem Neustart der App (`docker compose restart
 
 `deploy/themes/dzvf/` im Repository gibt der Teilnahmeseite das Aussehen von community.dzvf.de (#191): nur dunkel, Instrument Serif (lokal, OFL, Lizenz in `fonts/`) und Inter (kommt mit der App), eckige Karten, Knöpfe als Text mit Unterlinie und Pfeil, rundes Logo, Burger-Menü (`menu.js`, ohne Inline-Skript, mit Tastatur bedienbar, beachtet `prefers-reduced-motion`).
 
-Aktivieren: den Ordner als `theme/` neben die `compose.yaml` kopieren und die App neu starten (`docker compose restart app`).
+Aktivieren bei der DZVF-Instanz: im GitHub-Environment `DEPLOY_THEME=dzvf` setzen; jeder Deploy kopiert den Ordner nach `/opt/schwarmstack/theme` (Compose bindet ihn als `/data/theme`) und startet die App neu. Ohne die Variable bleibt ein dort liegendes Theme unverändert.
+
+Aktivieren beim Selbsthosten: den Ordner als `theme/` neben die `compose.yaml` kopieren und die App neu starten (`docker compose restart app`).
 
 ```bash
 cp -r deploy/themes/dzvf ./theme

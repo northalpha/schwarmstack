@@ -59,8 +59,19 @@ if ! docker compose run --rm --no-deps app python manage.py migrate --noinput; t
   exit 1
 fi
 
+# Theme (#191): nur wenn dieser Deploy eines mitgebracht hat; ohne bleibt das bisherige liegen.
+theme_neu=0
+if [[ -d neu/theme ]]; then
+  echo "Theme übernehmen"
+  rm -rf theme
+  mv neu/theme theme
+  theme_neu=1
+fi
+
 echo "Starten"
 docker compose up --detach --remove-orphans
+# Templates des Themes liest die App nur beim Start; bei gleichem Image startet Compose nicht neu.
+if [[ $theme_neu == 1 ]]; then docker compose restart app; fi
 
 # Wiederkehrende Aufgaben (ADR 0008, Ticket #34): Löschung nach Ablauf der Löschfrist (täglich,
 # tut vorher nichts), IP-Hashes der Anmeldung nach einer Stunde vergessen (stündlich) und

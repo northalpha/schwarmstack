@@ -1,0 +1,1 @@
+- Deploy bringt ein Theme mit (#191): Ist im GitHub-Environment `DEPLOY_THEME` gesetzt (z. B. `dzvf`), kopiert `deploy.sh` `deploy/themes/<name>/` auf den Host, Compose bindet ihn als Theme-Ordner ein und die App startet neu. Warum: Das Theme liegt weder im Image noch im Release-ZIP und musste sonst von Hand auf den Host.
