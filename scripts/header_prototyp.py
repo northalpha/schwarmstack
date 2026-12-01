@@ -96,6 +96,61 @@ def pruefe(pfad: Path, kanal: str | None = None) -> str:
     return f"abgelehnt: {ergebnisse[0].reason}"
 
 
+def diagnose(pfad: Path) -> list[str]:
+    """Zeigt Schritt für Schritt, woran die Uploader-Prüfung eines Headers hängt."""
+    groesse = pfad.stat().st_size
+    with pfad.open("rb") as f:
+        kopf = f.read(validation.HEAD_BYTES)
+    zeilen = [
+        f"Dateigröße {groesse} Bytes, Uploader liest {len(kopf)} (Limit {validation.HEAD_BYTES})"
+    ]
+    if pfad.suffix.lower() == ".xisf":
+        if not kopf.startswith(b"XISF0100"):
+            return [*zeilen, "Signatur XISF0100 fehlt"]
+        (laenge,) = struct.unpack("<I", kopf[8:12])
+        ende = 16 + laenge
+        zeilen.append(f"XML-Header: {laenge} Bytes, endet bei Byte {ende}")
+        if ende > len(kopf):
+            return [
+                *zeilen,
+                f"PROBLEM: XML endet hinter den gelesenen {len(kopf)} Bytes "
+                f"(fehlen {ende - len(kopf)}), der Uploader sieht es abgeschnitten",
+            ]
+        try:
+            wurzel = fromstring(kopf[16:ende])
+        except (ParseError, DefusedXmlException, ValueError) as exc:
+            return [*zeilen, f"PROBLEM: XML nicht lesbar: {exc}"]
+        bild = next((el for el in wurzel.iter() if _tag(el) == "Image"), None)
+        if bild is None:
+            return [*zeilen, "PROBLEM: kein Image-Element"]
+        zeilen.append(
+            f"Image: sampleFormat={bild.get('sampleFormat')}, geometry={bild.get('geometry')}, "
+            f"location={bild.get('location')}"
+        )
+        try:
+            geo = [int(n) for n in bild.get("geometry", "").split(":")]
+        except ValueError:
+            return [*zeilen, "PROBLEM: geometry nicht lesbar"]
+        if len(geo) < 3 or any(n <= 0 for n in geo):
+            zeilen.append("PROBLEM: geometry hat weniger als 3 Werte oder Werte <= 0")
+        loc = bild.get("location", "").split(":")
+        if loc[0] == "attachment":
+            try:
+                zeilen.append(f"Daten enden bei Byte {int(loc[1]) + int(loc[2])}")
+            except (IndexError, ValueError):
+                zeilen.append("PROBLEM: location nicht lesbar")
+        return zeilen
+    karten = [
+        kopf[i : i + _CARD].decode("ascii", "replace")[:8].strip()
+        for i in range(0, len(kopf) - _CARD + 1, _CARD)
+    ]
+    if "END" not in karten:
+        zeilen.append(f"PROBLEM: kein END in den gelesenen {len(karten)} Karten")
+    else:
+        zeilen.append(f"END bei Karte {karten.index('END') + 1}")
+    return zeilen
+
+
 def lies(pfad: Path, kanal: str | None = None) -> Datei:
     suffix = pfad.suffix.lower()
     datei = Datei(str(pfad), "XISF" if suffix == ".xisf" else "FITS")
@@ -397,6 +452,8 @@ def main(argv: list[str] | None = None) -> None:
     )
     for d in abgelehnt:
         print(f"  {d.pfad}: {d.pruefung}", file=sys.stderr)
+        for zeile in diagnose(Path(d.pfad)):
+            print(f"    {zeile}", file=sys.stderr)
 
 
 if __name__ == "__main__":
