@@ -17,3 +17,8 @@ Schwarmstack steht unter der [MIT-Lizenz](LICENSE). Diese Datei nennt fremden Co
   | polyglot.js (Teil)  | nur Verweis auf die LICENSE im Projekt `airbnb/polyglot.js` | – |
 
   Die Tabelle gibt nur wieder, was das Bündel selbst nennt; die Kurzhinweise dort ersetzen nicht den vollen Lizenztext der jeweiligen Pakete, der in deren npm-Paketen steht. Das Bündel setzt weitere npm-Pakete zusammen; deren Lizenzen stehen in den jeweiligen Paketen und im Paket `uppy`.
+
+## Instrument Serif (im Theme dzvf)
+
+- Dateien: `deploy/themes/dzvf/fonts/instrument-serif-latin.woff2` und `instrument-serif-italic-latin.woff2` (Latin-Teilmenge, Version 5 von Google Fonts), unverändert (#191). Das Theme gehört nicht zum Release-ZIP und nicht ins Image.
+- Lizenz: SIL Open Font License 1.1, Copyright 2022 The Instrument Serif Project Authors. Der Text liegt neben den Dateien: `deploy/themes/dzvf/fonts/LICENSE-instrument-serif.txt`.

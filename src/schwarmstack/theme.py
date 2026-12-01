@@ -27,7 +27,19 @@ HEX_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
 NAME_MAX = 60
 LOGO_NAMES = ("logo.svg", "logo.png", "logo.webp", "logo.jpg")
 # Was der Theme-Ordner ausliefert; alles andere bleibt dort (Hinweise, Entwürfe, Templates).
-SERVED = {".css", ".svg", ".png", ".webp", ".jpg", ".jpeg", ".gif", ".ico", ".woff2", ".woff"}
+SERVED = {
+    ".css",
+    ".js",
+    ".svg",
+    ".png",
+    ".webp",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".ico",
+    ".woff2",
+    ".woff",
+}
 CACHE_SECONDS = 300
 DEFAULT_NAME = "Schwarmstack"
 

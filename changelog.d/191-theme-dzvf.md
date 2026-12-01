@@ -1,0 +1,1 @@
+- Theme `dzvf` (#191): Teilnahmeseite im Aussehen von community.dzvf.de (Instrument Serif, Orange, eckige Karten, Burger-Menü). Der Ordner `deploy/themes/dzvf/` wird als `theme/` neben die Compose-Datei gelegt. Er gehört nicht zum Release-ZIP und nicht ins Image, sondern liegt nur im Repository. Warum: Das Theme ist für die DZVF-Instanz gedacht, Selbsthoster brauchen es nicht.

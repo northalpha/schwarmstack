@@ -45,6 +45,7 @@ tests/
 ├── photo_files.py         # erzeugt Equipment-Fotos mit allen Metadaten je Format
 └── e2e/                   # E2E-Test im echten Browser gegen Garage
 deploy/                    # Compose, Caddy, Skripte für Host und Deploy (docs/betrieb/deployment.md)
+├── themes/dzvf/           # mitgeliefertes Theme (Ordner für THEME_DIR), nicht im Release-ZIP und nicht im Image (#191, docs/betrieb/theming.md)
 ├── self-hosting/          # Self-Hosting ohne Skript: compose.yaml (App, Caddy, einrichten), compose.garage.yaml, .env.example (docs/betrieb/self-hosting.md)
 └── demo/                  # Demo-Modus: compose.yaml (App, Caddy, Garage), setup.sh --lokal
 scripts/                   # pruefen.sh (alle Prüfungen wie CI), ausnahmen.py (liest `sicherheit-ausnahmen.toml` im Repo-Root: Ausnahmen für Sicherheitsfunde, ADR 0012; `.github/`: Workflows, dependabot.yml, zizmor.yml), self-hosting-test.sh und demo-test.sh (Installer-Test, CI-Job `installer`), garage.sh, glossar.py, changelog.py, codeql.sh (CodeQL lokal wie der CI-Job, ~20 s; Ausnahmen mit Begründung in `codeql-ausnahmen.toml` im Repo-Root);
