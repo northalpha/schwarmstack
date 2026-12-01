@@ -14,7 +14,7 @@ from django.utils import timezone
 
 from storage import get_storage
 
-from . import window
+from . import exposure, window
 from .models import Campaign, Consent, Master, Submission
 
 # Grenze vorsignierter S3-Links (SigV4): 7 Tage.
@@ -162,6 +162,7 @@ def _master(master: Master, storage, seconds: int | None) -> dict:
             else None
         ),
         "path": path(master),
+        "exposure": exposure.manifest_values(master),
     }
     if storage is not None:
         entry["url"] = storage.download_url(master.key, seconds=seconds)
