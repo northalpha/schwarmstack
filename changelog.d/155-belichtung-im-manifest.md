@@ -1,1 +1,0 @@
-- Manifest (#155): Je Master steht jetzt `exposure` mit Belichtungsangaben, Instrument, Teleskop, Erzeuger und Kanal samt Herkunft im Manifest, vorläufig wie endgültig. Warum: ADR 0010 sieht sie dort vor, bisher fehlten sie.
