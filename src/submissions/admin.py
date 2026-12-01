@@ -4,6 +4,7 @@ Löschung, Widerruf und Master löschen sind Fachverhalten (`services`); der Adm
 löst sie aus; das Protokoll (Djangos `LogEntry`) schreiben die Operationen selbst.
 """
 
+import dataclasses
 from decimal import ROUND_HALF_UP, Decimal
 
 from django import forms
@@ -440,6 +441,7 @@ class SubmissionAdmin(admin.ModelAdmin):
         "setup_description",
         "equipment_photo_display",
         "created_at",
+        "merged_display",
         "deleted_at",
         "deleted_by",
         "amended_at",
@@ -506,15 +508,27 @@ class SubmissionAdmin(admin.ModelAdmin):
             "credit_display",
             "equipment_photo_display",
             "created_at",
+            "merged_display",
             "deleted_at",
             "deleted_by",
             "amended_at",
         ]
         if obj is not None and (
-            obj.is_deleted or not window.allowed(window.Action.OPERATOR_CORRECT)
+            obj.is_deleted or obj.is_merged or not window.allowed(window.Action.OPERATOR_CORRECT)
         ):
             readonly += ["credit_name", "setup_description"]
         return readonly
+
+    @admin.display(description="zusammengeführt in")
+    def merged_display(self, submission):
+        if not submission.is_merged:
+            return "–"
+        return format_html(
+            '<a href="{}">{}</a> (am {})',
+            _change_url(submission.merged_into_id),
+            submission.merged_into,
+            submission.merged_at.strftime("%d.%m.%Y %H:%M"),
+        )
 
     @admin.display(description="Namensnennung", ordering="credit_name")
     def credit_display(self, submission):
@@ -582,6 +596,11 @@ class SubmissionAdmin(admin.ModelAdmin):
                 name="submissions_submission_master_download",
             ),
             path(
+                "<int:pk>/zusammenfuehren/",
+                view(self.merge_view),
+                name="submissions_submission_merge",
+            ),
+            path(
                 "<int:pk>/foto/",
                 view(self.photo_view),
                 name="submissions_submission_photo",
@@ -632,6 +651,8 @@ class SubmissionAdmin(admin.ModelAdmin):
     @method_decorator(require_http_methods(["GET", "POST"]))
     def delete_submission_view(self, request, pk):
         submission = self._submission(request, pk)
+        if submission.is_merged:
+            raise Http404  # ein Alias hat nichts zu löschen; gelöscht wird das Ziel
         if request.method == "POST":
             if not submission.is_deleted:
                 services.delete_submission(submission, actor=self._actor(request))
@@ -644,6 +665,47 @@ class SubmissionAdmin(admin.ModelAdmin):
             question=services.DELETE_SUBMISSION_QUESTION,
             details=[str(m) for m in submission.masters.filter(state__in=services.DELETABLE)],
             button="Ja, löschen",
+        )
+
+    @method_decorator(require_http_methods(["GET", "POST"]))
+    def merge_view(self, request, pk):
+        """Eine Quelle in diese Submission zusammenführen: erst Vorschau, dann Bestätigung."""
+        target = self._submission(request, pk)
+        if target.is_deleted or target.is_merged:
+            raise Http404
+        data = request.POST if request.method == "POST" else request.GET
+        reference = data.get("quelle", "").strip().upper()
+        source = Submission.objects.filter(reference=reference).first() if reference else None
+        preview = services.merge_preview(target, source) if source else None
+        if request.method == "POST" and preview is not None and preview.possible:
+            try:
+                services.merge_submissions(
+                    target,
+                    source,
+                    actor=self._actor(request),
+                    setup_description=request.POST.get("setup_description"),
+                )
+            except (services.MergeRefused, window.NotAllowed) as refused:
+                reasons = getattr(refused, "reasons", None) or [str(refused)]
+                preview = dataclasses.replace(preview, reasons=reasons)
+            else:
+                self.message_user(
+                    request, f"Submission {source} wurde in {target} zusammengeführt."
+                )
+                return HttpResponseRedirect(_change_url(target.pk))
+        return TemplateResponse(
+            request,
+            "admin/submissions/merge.html",
+            {
+                **self.admin_site.each_context(request),
+                "opts": self.opts,
+                "original": target,
+                "title": f"In Submission {target} zusammenführen",
+                "reference": reference,
+                "unknown": bool(reference) and source is None,
+                "preview": preview,
+                "cancel_url": _change_url(target.pk),
+            },
         )
 
     def _master(self, request, pk, master_id):

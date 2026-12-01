@@ -77,7 +77,7 @@ def compute() -> Statistics:
     release_stale()
     campaign = Campaign.current()
     submissions = Submission.objects.aggregate(
-        active=Count("pk", filter=Q(deleted_at__isnull=True)),
+        active=Count("pk", filter=Q(deleted_at__isnull=True, merged_into__isnull=True)),
         deleted=Count("pk", filter=Q(deleted_at__isnull=False)),
     )
     by_state = dict(
@@ -121,7 +121,9 @@ def community_numbers() -> dict[str, int]:
         ),
     )
     return {
-        "submissions": Submission.objects.filter(deleted_at__isnull=True).count(),
+        "submissions": Submission.objects.filter(
+            deleted_at__isnull=True, merged_into__isnull=True
+        ).count(),
         "masters": Master.objects.filter(state=Master.State.ACCEPTED).count(),
         "bytes": accepted_bytes,
         "lights": exposure["lights"] or 0,
@@ -171,7 +173,7 @@ def _days(accepted) -> list[Day]:
         return days.setdefault(day, Day(day))
 
     for item in (
-        Submission.objects.filter(deleted_at__isnull=True)
+        Submission.objects.filter(deleted_at__isnull=True, merged_into__isnull=True)
         .annotate(day=TruncDate("created_at", tzinfo=DAY_ZONE))
         .values("day")
         .annotate(n=Count("pk"))

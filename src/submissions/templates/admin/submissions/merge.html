@@ -1,0 +1,56 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+<a href="{% url 'operator:index' %}">Start</a>
+&rsaquo; <a href="{% url 'operator:submissions_submission_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+&rsaquo; <a href="{{ cancel_url }}">{{ original }}</a>
+&rsaquo; Zusammenführen
+</div>
+{% endblock %}
+{% block content %}
+<p>Eine zweite Submission derselben Person (die <strong>Quelle</strong>) wird in {{ original }}
+(das <strong>Ziel</strong>) zusammengeführt. Die Master der Quelle gehören danach dem Ziel; die
+Quelle bleibt nur als Weiterleitung und verliert Namen und Setup. Das lässt sich nicht
+rückgängig machen.</p>
+<form method="get">
+<p><label for="id_quelle">Submission-ID der Quelle</label>
+<input type="text" name="quelle" id="id_quelle" value="{{ reference }}" size="12">
+<input type="submit" value="Vorschau"></p>
+</form>
+{% if unknown %}<p class="errornote">Es gibt keine Submission {{ reference }}.</p>{% endif %}
+{% if preview %}
+{% if preview.reasons %}
+<div class="errornote"><p>Zusammenführen geht nicht:</p>
+<ul>{% for reason in preview.reasons %}<li>{{ reason }}</li>{% endfor %}</ul></div>
+{% endif %}
+<h2>Vorschau</h2>
+<table>
+<thead><tr><th></th><th>Ziel {{ preview.target }}</th><th>Quelle {{ preview.source }}</th></tr></thead>
+<tbody>
+<tr><th>Setup (gilt danach das des Ziels)</th><td>{{ preview.target.setup_description|default:"–" }}</td><td>{{ preview.source.setup_description|default:"–" }}</td></tr>
+<tr><th>Namensnennung</th><td>{% if preview.target.publishes_credit %}{{ preview.target.credit_name }}{% else %}anonym{% endif %}</td><td>{% if preview.source.publishes_credit %}{{ preview.source.credit_name }}{% else %}anonym{% endif %}</td></tr>
+<tr><th>Master</th>
+<td><ul>{% for master in preview.target.masters.all %}<li>{{ master.get_channel_display }} {{ master.original_name }} ({{ master.get_state_display }})</li>{% empty %}<li>keine</li>{% endfor %}</ul></td>
+<td><ul>{% for master in preview.source.masters.all %}<li>{{ master.get_channel_display }} {{ master.original_name }} ({{ master.get_state_display }})</li>{% empty %}<li>keine</li>{% endfor %}</ul></td></tr>
+</tbody>
+</table>
+<h2>Folgen</h2>
+<ul>
+{% if preview.credit_dropped %}<li><strong>Namensnennung entfällt:</strong> Die Quelle hat keine Einwilligung zur Namensnennung erteilt. Das Ziel wird anonym und seine Einwilligung zur Namensnennung als widerrufen vermerkt. Die Person kann sie später selbst neu erteilen.</li>{% endif %}
+{% for master in preview.duplicates %}<li>Dublette, wird gelöscht (der jüngere der beiden): {{ master.original_name }} aus {{ master.submission }}</li>{% endfor %}
+{% if preview.photo == "loeschen" %}<li>Das Equipment-Foto der Quelle wird gelöscht und seine Einwilligung widerrufen; das Foto des Ziels bleibt.</li>{% elif preview.photo == "uebernehmen" %}<li>Das Equipment-Foto der Quelle geht mit seiner Einwilligung ans Ziel.</li>{% endif %}
+<li>Belegung des Ziels danach: {{ preview.used_after|filesizeformat }}{% if preview.quota_exceeded %} (über der Quote: bis dahin keine neuen Uploads){% endif %}.</li>
+</ul>
+{% if preview.possible %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="quelle" value="{{ preview.source.reference }}">
+<p><label for="id_setup_description">Setup der zusammengeführten Submission</label><br>
+<textarea name="setup_description" id="id_setup_description" rows="4" cols="60" maxlength="2000">{{ preview.target.setup_description }}</textarea></p>
+<div>
+<input type="submit" value="Ja, zusammenführen">
+<a href="{{ cancel_url }}" class="button cancel-link">Abbrechen</a>
+</div>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

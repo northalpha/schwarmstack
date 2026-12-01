@@ -84,6 +84,17 @@ class Submission(models.Model):
     )
     # Nachtrag: Widerruf oder Löschung nach dem endgültigen Export (Ticket #34).
     amended_at = models.DateTimeField("Nachtrag am", null=True, blank=True)
+    # Zusammenführen (Ticket #31): Die Quelle bleibt als Alias stehen; wer ihre Submission-ID hat,
+    # landet auf dem Ziel. Name und Setup der Quelle sind gelöscht, ihre Einwilligungen bleiben.
+    merged_into = models.ForeignKey(
+        "self",
+        verbose_name="zusammengeführt in",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,  # nur die Löschfrist löscht Zeilen (deletion.py)
+        related_name="aliases",
+    )
+    merged_at = models.DateTimeField("zusammengeführt am", null=True, blank=True)
 
     class Meta:
         verbose_name = "Submission"
@@ -96,6 +107,10 @@ class Submission(models.Model):
     @property
     def is_deleted(self) -> bool:
         return self.deleted_at is not None
+
+    @property
+    def is_merged(self) -> bool:
+        return self.merged_into_id is not None
 
     @property
     def deleted_by_participant(self) -> bool:

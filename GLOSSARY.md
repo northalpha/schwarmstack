@@ -40,6 +40,10 @@ _Avoid_: Fanseite, Community-Website
 Alles, was eine teilnehmende Person mit einem Setup zur Aktion beiträgt: ihre Angaben und ihre Master. Bleibt bis zum Ende der Aktion offen und ist nur aus dem Browser erreichbar, in dem sie angelegt wurde. Wer mit einem zweiten Setup beiträgt, legt eine weitere Submission an.
 _Avoid_: Abgabe, Upload (als Sammelbegriff), Einreichung, Beitrag
 
+**Zusammenführen** (`merged_into`):
+Ein Betreiber führt zwei Submissions derselben Person (zweiter Browser) zu einer zusammen, bis zum endgültigen Export. Die **Quelle** geht in das **Ziel** auf: Deren Master gehören danach dem Ziel, das Setup des Ziels gilt, und die Quelle bleibt als **Alias** stehen. Der Browser mit der alten Submission-ID landet auf dem Ziel und arbeitet dort weiter; der Alias zählt nicht als Submission (Statistik, Community-Zahlen, Grenze je Browser). Name und Setup der Quelle werden gelöscht, ihre Einwilligungen bleiben als Nachweis, bis das Ziel gelöscht wird. Die Namensnennung gilt nur, wenn beide Submissions sie erteilt hatten, sonst wird die zusammengeführte Submission anonym. Die Quote des Ziels gilt weiter und bremst nur neue Uploads. Dubletten zwischen beiden löschen den jüngeren Master, das Foto des Ziels geht vor. Die Objekt-Schlüssel behalten die alte Submission-ID; die Begleitdateien nennen das Ziel und die Quellen (`merged_from`). Nicht rückgängig zu machen.
+_Avoid_: Abgabe zusammenlegen, mergen, verschmelzen
+
 **Submission-ID** (`reference`):
 Ein kurzer, lesbarer Code (z. B. `SW-7K3Q`), der eine Submission eindeutig benennt. Teilnehmende sehen ihn nach dem Anlegen und nennen ihn, wenn sie sich beim Betreiber melden.
 _Avoid_: Abgabe-Kennung, Kennung, ID (ohne Bezug), Ticketnummer, Token
