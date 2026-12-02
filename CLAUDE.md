@@ -22,4 +22,4 @@ Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agen
 
 ## Berichte an den Nutzer
 
-When reporting information to me, be extremely concise and sacrifice grammar for the sake of concision.
+Berichte an mich extrem knapp, Grammatik darf der Kürze weichen.
