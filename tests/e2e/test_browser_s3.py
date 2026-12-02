@@ -197,3 +197,43 @@ def test_admin_laeuft_unter_scharfem_csp(live_server, campaign, operator, client
     page.wait_for_load_state("networkidle")
     assert verstoesse == []
     assert errors == []
+
+
+def test_falsche_datei_wird_schon_beim_start_abgelehnt(
+    live_server, campaign, s3_settings, browser, tmp_path
+):
+    """Der Uploader schickt den Anfang der Datei mit dem Start; der Server lehnt ab, bevor etwas
+    hochgeladen wird, mit dem gewohnten Grund (#204). Solange er prüft: „Prüfe Header …“."""
+    path = tmp_path / "m101_L.fits"
+    path.write_bytes(fits(width=2000, height=1500, bitpix=16))
+
+    page = browser.new_page()
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    verstoesse = csp_violations(page)
+    page.goto(live_server.url)
+    page.check("[name=consent_project_use]")
+    page.click("button[type=submit]")
+    page.wait_for_selector("#uploader", state="visible")
+
+    # Den Start festhalten, um die Anzeige während der Prüfung zu sehen.
+    held = []
+    page.route(lambda url: url.endswith("/master/"), lambda route: held.append(route))
+    page.set_input_files("#files", str(path))
+    page.locator(".queue select").first.select_option("L")
+    page.click(".uploader button.start")
+    page.locator(".queue .status:has-text('Prüfe Header')").wait_for()
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    body = held[0].request.post_data_buffer
+    held[0].continue_()
+    page.unroute_all(behavior="ignoreErrors")
+
+    page.locator(".queue .status:has-text('Kein 32-Bit-Gleitkomma (BITPIX = 16).')").wait_for()
+    assert b'name="head"' in body
+    assert len(body) < 1024**2 + 2048  # nur der Anfang, nicht die 12 MB
+    assert not Master.objects.exists()
+    assert errors == []
+    assert verstoesse == []

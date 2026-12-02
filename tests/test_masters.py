@@ -11,6 +11,7 @@ import pytest
 from django.contrib.admin.models import LogEntry
 from django.utils import timezone
 from files import fits
+from uploads_helper import plausible_head
 
 from storage import get_storage
 from submissions import masters
@@ -21,8 +22,13 @@ pytestmark = pytest.mark.django_db
 
 
 def _uploaded(submission, data, **start):
-    """Ein Master, dessen Datei im Speicher liegt, wie nach dem Upload durch den Browser."""
-    master, _ = masters.start(submission, channel="L", filename="neu.fits", size=len(data), **start)
+    """Ein Master, dessen Datei im Speicher liegt, wie nach dem Upload durch den Browser.
+
+    Beim Start ein gültiger Anfang (`plausible_head`): Die Prüfung macht hier `finish`."""
+    head = plausible_head("L", "neu.fits", len(data))
+    master, _ = masters.start(
+        submission, channel="L", filename="neu.fits", size=len(data), head=head, **start
+    )
     get_storage().put_bytes(master.key, data, "application/octet-stream")
     return master
 
@@ -59,9 +65,9 @@ def test_wiederholtes_finish_holt_ein_offenes_ersetzen_nach(participant):
 
 def test_abgelehnter_ersatz_laesst_den_alten_master_stehen(participant):
     old = participant.upload(fits())
-    new = _uploaded(participant.submission, b"keine fits-datei", replaces=str(old.public_id))
+    new = _uploaded(participant.submission, b"keine fits-datei" * 500, replaces=str(old.public_id))
 
-    masters.finish(new, sha256=_sha(b"keine fits-datei"))
+    masters.finish(new, sha256=_sha(b"keine fits-datei" * 500))
 
     assert Master.objects.get(pk=new.pk).state == Master.State.REJECTED
     assert Master.objects.filter(pk=old.pk).exists()
@@ -84,8 +90,8 @@ def test_loeschen_macht_die_frueheste_dublette_zum_original(participant, another
 
 def test_delete_all_fragt_kein_zeitfenster_und_raeumt_auch_master_ohne_datei(participant, campaign):
     accepted = participant.upload(fits())
-    rejected = _uploaded(participant.submission, b"keine fits-datei")
-    masters.finish(rejected, sha256=_sha(b"keine fits-datei"))
+    rejected = _uploaded(participant.submission, b"keine fits-datei" * 500)
+    masters.finish(rejected, sha256=_sha(b"keine fits-datei" * 500))
     campaign.starts_at = timezone.now() - timedelta(days=60)
     campaign.ends_at = timezone.now() - timedelta(days=10)
     campaign.save()

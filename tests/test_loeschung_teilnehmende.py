@@ -124,7 +124,7 @@ def test_master_loeschen_entfernt_datei_und_gibt_belegung_frei(participant, stor
 
 
 def test_abgelehnter_master_hat_nichts_zu_loeschen(participant):
-    master = participant.upload(fits(bitpix=16))
+    master = participant.upload(fits(bitpix=16), lying=True)
     page = participant.client.get(f"/submission/{participant.reference}/").content.decode()
     assert delete_url(participant, master) not in page
     assert participant.client.post(delete_url(participant, master)).status_code == 404

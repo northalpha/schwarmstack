@@ -1,6 +1,5 @@
 """Master ersetzen: neue Version eines Kanals hochladen, ohne vorher zu löschen (Ticket #65)."""
 
-import json
 from datetime import timedelta
 
 import pytest
@@ -9,6 +8,7 @@ from django.utils import timezone
 from files import fits
 from uploads_helper import complete, create, finish, send_parts, start
 
+from submissions import header
 from submissions.models import Master
 
 pytestmark = pytest.mark.django_db
@@ -27,13 +27,17 @@ def other_data(n=1):
     return fits(keywords=[("OBJECT", f"M{n}", "")])
 
 
-def start_replacement(participant, old, data, **extra):
-    body = {"channel": old.channel, "filename": "neu.fits", "size": len(data), **extra}
-    body.setdefault("replaces", str(old.public_id))
-    return participant.client.post(
-        f"/submission/{participant.reference}/master/",
-        json.dumps(body),
-        content_type="application/json",
+def start_replacement(participant, old, data, *, lying=False, **extra):
+    """Start eines Ersatzes mit dem Anfang von `data`; `lying`: mit einem gültigen Anfang."""
+    extra.setdefault("replaces", str(old.public_id))
+    extra.setdefault("channel", old.channel)
+    return start(
+        participant.client,
+        participant.reference,
+        filename="neu.fits",
+        size=len(data),
+        head=None if lying else data[: header.HEAD_BYTES],
+        **extra,
     )
 
 
@@ -75,7 +79,7 @@ def test_alter_master_bleibt_bis_der_neue_angenommen_ist(participant, storage_di
 
 def test_abgelehnter_ersatz_laesst_den_alten_bestehen(participant, storage_dir):
     old = participant.upload(fits())
-    _, finish_it = upload_replacement(participant, old, b"kein fits" * 100)
+    _, finish_it = upload_replacement(participant, old, b"kein fits" * 1000, lying=True)
     assert finish_it().json()["state"] == "rejected"
     old.refresh_from_db()
     assert old.state == Master.State.ACCEPTED

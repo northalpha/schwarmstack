@@ -4,9 +4,19 @@ import hashlib
 
 import pytest
 from files import fits, xisf
-from uploads_helper import PART_SIZE, complete, create, finish, send_parts, sign, start, upload
+from uploads_helper import (
+    PART_SIZE,
+    complete,
+    create,
+    finish,
+    send_parts,
+    sign,
+    start,
+    start_with_head,
+    upload,
+)
 
-from submissions import header
+from submissions import header, statistics
 from submissions.models import Master
 
 pytestmark = pytest.mark.django_db
@@ -90,7 +100,9 @@ ABGELEHNT = [
 def test_ungueltige_master_werden_abgelehnt_und_geloescht(
     client, reference, storage_dir, name, channel, filename, data, reason, category
 ):
-    response = upload(client, reference, data, channel=channel, filename=filename)
+    """Der Browser schickt beim Start einen gültigen Anfang, lädt aber `data` hoch: `finish`
+    prüft weiter selbst und ist maßgeblich (#204)."""
+    response = upload(client, reference, data, channel=channel, filename=filename, lying=True)
     body = response.json()
     assert response.status_code == 200
     assert body["state"] == "rejected"
@@ -101,6 +113,27 @@ def test_ungueltige_master_werden_abgelehnt_und_geloescht(
     assert reason in master.rejection_reason
     assert master.get_rejection_category_display() == category
     assert objects(storage_dir) == []  # gelöscht, keine Begleitdatei
+
+
+@pytest.mark.parametrize(
+    ("name", "channel", "filename", "data", "reason", "category"),
+    ABGELEHNT,
+    ids=[a[0] for a in ABGELEHNT],
+)
+def test_ungueltige_master_werden_schon_beim_start_abgelehnt(
+    client, reference, storage_dir, name, channel, filename, data, reason, category
+):
+    """Dieselben Regeln vorab, mit dem Anfang der Datei (#204): kein Master, nichts gespeichert,
+    in der Statistik als Vorab-Ablehnung ihrer Kategorie gezählt."""
+    response = start_with_head(client, reference, data, channel=channel, filename=filename)
+
+    assert response.status_code == 400
+    assert reason in response.json()["error"], response.json()
+    assert not Master.objects.exists()
+    assert objects(storage_dir) == []
+    early = {r.label: r.early for r in statistics.compute().rejections}
+    assert early[category] == 1
+    assert sum(early.values()) == 1
 
 
 def test_groesse_weicht_von_der_angemeldeten_ab(client, reference, storage_dir):
@@ -119,7 +152,7 @@ def test_groesse_weicht_von_der_angemeldeten_ab(client, reference, storage_dir):
 
 
 def test_grund_steht_auf_der_submission_seite(client, reference):
-    upload(client, reference, fits(bitpix=16), filename="m101_16bit.fits")
+    upload(client, reference, fits(bitpix=16), filename="m101_16bit.fits", lying=True)
     content = client.get(f"/submission/{reference}/").content.decode()
     assert "m101_16bit.fits" in content
     assert "abgelehnt" in content

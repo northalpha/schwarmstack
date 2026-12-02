@@ -2,12 +2,14 @@
 // Der Server signiert jede einzelne S3-Anfrage; die Daten laufen nie über ihn.
 
 (() => {
+  // `body`: ein Objekt geht als JSON, FormData als Multipart (Start mit dem Anfang der Datei).
   async function post(url, csrf, body) {
+    const form = body instanceof FormData;
     const response = await fetch(url, {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: form ? { "X-CSRFToken": csrf } : { "Content-Type": "application/json", "X-CSRFToken": csrf },
+      body: form || body === undefined ? body : JSON.stringify(body),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `Fehler ${response.status}`);
@@ -126,6 +128,30 @@
     const minPartSize = Number(root.dataset.minPartSize);
     const maxParts = Number(root.dataset.maxParts);
 
+    // Start mit dem Anfang der Datei: Der Server prüft den Header mit denselben Regeln wie nach
+    // dem Upload und lehnt eine falsche Datei ab, bevor sie hochgeladen wird (#204). Braucht er
+    // für einen großen XISF-Header mehr, sagt er wie viel, und der Start geht noch einmal.
+    const headBytes = Number(root.dataset.headBytes);
+    async function start(file) {
+      setStatus(file.id, "Prüfe Header …", "checking");
+      let bytes = Math.min(file.size, headBytes);
+      for (;;) {
+        const form = new FormData();
+        form.append("channel", file.meta.channel);
+        form.append("filename", file.name);
+        form.append("size", String(file.size));
+        if (file.meta.replaces) form.append("replaces", file.meta.replaces);
+        form.append("head", file.data.slice(0, bytes), "head");
+        const started = await post(base, csrf, form);
+        if (!started.needBytes) {
+          setStatus(file.id, "lädt hoch", "uploading");
+          return started;
+        }
+        if (started.needBytes <= bytes) throw new Error("Der Header lässt sich nicht lesen.");
+        bytes = started.needBytes;
+      }
+    }
+
     uppy.use(Uppy.AwsS3, {
       shouldUseMultipart: true,
       limit: 2,
@@ -138,12 +164,7 @@
       async signRequest(request) {
         if (request.method === "POST" && !request.uploadId) {
           const file = uppy.getFile(pending.get(request.key));
-          const started = await post(base, csrf, {
-            channel: file.meta.channel,
-            filename: file.name,
-            size: file.size,
-            replaces: file.meta.replaces,
-          });
+          const started = await start(file);
           masters.set(started.key, started.masterId);
           uppy.setFileMeta(file.id, { masterId: started.masterId });
           return { url: started.url, key: started.key };

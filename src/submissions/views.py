@@ -6,7 +6,7 @@ from django.http import Http404, HttpResponsePermanentRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
-from . import access, delivery, masters, privacy, services, uploads, window
+from . import access, delivery, header, masters, privacy, services, uploads, window
 from .forms import CreditForm, DetailsForm, PhotoForm, SubmissionForm
 from .models import Campaign, Master, Submission
 from .protokoll import PARTICIPANT
@@ -123,6 +123,7 @@ def submission(request, reference):
             "max_master_size": campaign.max_master_size if campaign else 0,
             "min_part_size": masters.MIN_PART_SIZE,
             "max_parts": masters.MAX_PARTS,
+            "head_bytes": header.HEAD_BYTES,
             "channels": Master.Channel.choices,
             "privacy_version": settings.CONSENT_TEXT_VERSION,
         },

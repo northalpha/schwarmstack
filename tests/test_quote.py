@@ -85,7 +85,7 @@ def test_angenommene_master_zaehlen_mit_tatsaechlicher_groesse(client, reference
 def test_abgelehnte_master_zaehlen_nicht(client, reference, campaign):
     bad = fits(bitpix=16)
     set_campaign(campaign, quota=len(bad))
-    assert upload(client, reference, bad).json()["state"] == "rejected"
+    assert upload(client, reference, bad, lying=True).json()["state"] == "rejected"
     assert start(client, reference, size=len(bad)).status_code == 201
 
 
@@ -131,12 +131,12 @@ def test_abbrechen_gibt_reservierung_frei(client, reference, campaign, storage_d
 
 
 def test_abbrechen_vor_dem_anlegen_des_multipart(client, reference):
-    body = start(client, reference, size=10).json()
+    body = start(client, reference, size=10_000).json()
     assert abort(client, reference, body["masterId"]).json()["state"] == "aborted"
 
 
 def test_abgebrochener_master_kann_nicht_mehr_fertig_werden(client, reference):
-    body = start(client, reference, size=10).json()
+    body = start(client, reference, size=10_000).json()
     abort(client, reference, body["masterId"])
     assert sign(client, reference, body["masterId"], method="GET", key=body["key"],
                 uploadId="u").status_code == 400  # fmt: skip
@@ -152,7 +152,7 @@ def test_angenommene_master_lassen_sich_nicht_abbrechen(client, reference):
 
 
 def test_abbrechen_fremder_master_gibt_404(client, reference, valid_form):
-    body = start(client, reference, size=10).json()
+    body = start(client, reference, size=10_000).json()
     other = Client()
     other.post("/", valid_form)
     assert abort(other, reference, body["masterId"]).status_code == 404
@@ -195,7 +195,7 @@ def test_submission_seite_gibt_hoechstgroesse_an_den_uploader(client, reference)
 
 
 def test_abgebrochene_master_stehen_nicht_in_der_liste(client, reference):
-    body = start(client, reference, size=10, filename="weg.fits").json()
+    body = start(client, reference, size=10_000, filename="weg.fits").json()
     abort(client, reference, body["masterId"])
     assert "weg.fits" not in client.get(f"/submission/{reference}/").content.decode()
 

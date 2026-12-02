@@ -101,7 +101,7 @@ def test_manifest_nur_mit_angenommenen_mastern_und_dublettenverweis(
     operator_client, participant, another, campaign
 ):
     original = participant.upload(xisf(), filename="m101_L.xisf")
-    participant.upload(fits(bitpix=16))  # abgelehnt
+    participant.upload(fits(bitpix=16), lying=True)  # abgelehnt
     second = another()
     duplicate = second.upload(xisf(), filename="m101_L.xisf")
     data = by_reference(manifest(operator_client, campaign))

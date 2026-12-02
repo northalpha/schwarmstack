@@ -138,8 +138,8 @@ def _signed(client, reference, body, **request):
 
 
 def test_signatur_gilt_nur_fuer_den_eigenen_schluessel(participant):
-    own = start(participant.client, participant.reference, size=10).json()
-    other = start(participant.client, participant.reference, size=10).json()
+    own = start(participant.client, participant.reference, size=10_000).json()
+    other = start(participant.client, participant.reference, size=10_000).json()
     response = _signed(
         participant.client, participant.reference, own,
         method="GET", key=other["key"], uploadId="u",
@@ -149,8 +149,8 @@ def test_signatur_gilt_nur_fuer_den_eigenen_schluessel(participant):
 
 def test_signatur_gilt_nicht_fuer_den_schluessel_einer_fremden_submission(participant, another):
     b = another()
-    foreign = start(b.client, b.reference, size=10).json()
-    own = start(participant.client, participant.reference, size=10).json()
+    foreign = start(b.client, b.reference, size=10_000).json()
+    own = start(participant.client, participant.reference, size=10_000).json()
     response = _signed(
         participant.client, participant.reference, own,
         method="GET", key=foreign["key"], uploadId="u",
@@ -159,7 +159,7 @@ def test_signatur_gilt_nicht_fuer_den_schluessel_einer_fremden_submission(partic
 
 
 def test_upload_id_laesst_sich_nach_dem_ersten_signieren_nicht_wechseln(participant):
-    body = start(participant.client, participant.reference, size=10).json()
+    body = start(participant.client, participant.reference, size=10_000).json()
     ok = _signed(
         participant.client, participant.reference, body,
         method="GET", key=body["key"], uploadId="erste",
@@ -174,7 +174,7 @@ def test_upload_id_laesst_sich_nach_dem_ersten_signieren_nicht_wechseln(particip
 
 @pytest.mark.parametrize("method", ["HEAD", "PATCH", "DELETE-ALL", None, 5])
 def test_nur_bekannte_methoden_werden_signiert(participant, method):
-    body = start(participant.client, participant.reference, size=10).json()
+    body = start(participant.client, participant.reference, size=10_000).json()
     response = _signed(
         participant.client, participant.reference, body,
         method=method, key=body["key"], uploadId="u",
@@ -188,7 +188,7 @@ def test_nur_bekannte_methoden_werden_signiert(participant, method):
 def test_dateiname_mit_pfad_landet_nicht_im_schluessel(participant, filename):
     from submissions.models import Master
 
-    response = start(participant.client, participant.reference, filename=filename, size=10)
+    response = start(participant.client, participant.reference, filename=filename, size=10_000)
     if response.status_code == 201:
         key = Master.objects.get(public_id=response.json()["masterId"]).key
         assert ".." not in key
@@ -288,10 +288,11 @@ def test_s3_adresse_im_upload_link_kommt_nie_aus_der_anfrage(participant, settin
     settings.S3_SECRET_ACCESS_KEY = "s"  # noqa: S105
     settings.S3_ADDRESSING_STYLE = "path"
     settings.ALLOWED_HOSTS = ["testserver", "boese.example"]
-    response = participant.client.post(
-        f"/submission/{participant.reference}/master/",
-        json.dumps({"channel": "L", "filename": "https://boese.example/x.fits", "size": 10}),
-        content_type="application/json",
+    response = start(
+        participant.client,
+        participant.reference,
+        filename="https://boese.example/x.fits",
+        size=10_000,
         HTTP_HOST="boese.example",
         HTTP_X_FORWARDED_HOST="boese.example",
     )

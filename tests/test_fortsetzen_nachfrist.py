@@ -57,7 +57,7 @@ def test_submission_seite_liefert_daten_zum_fortsetzen(client, reference):
 
 
 def test_ohne_upload_id_nichts_zum_fortsetzen(client, reference):
-    start(client, reference, size=10)  # nie angelegt: Uppy fängt beim nächsten Mal neu an
+    start(client, reference, size=10_000)  # nie angelegt: Uppy fängt beim nächsten Mal neu an
     assert "data-upload-id=" not in page(client, reference)
 
 
@@ -97,7 +97,7 @@ def test_fortsetzen_zaehlt_nicht_doppelt(client, reference, campaign):
 
 def test_nach_dem_ende_kein_neuer_upload(client, reference, campaign):
     ended(campaign, timedelta(minutes=1))
-    response = start(client, reference, size=10)
+    response = start(client, reference, size=10_000)
     assert response.status_code == 400
     assert "beendet" in response.json()["error"]
     assert Master.objects.count() == 0
@@ -106,7 +106,7 @@ def test_nach_dem_ende_kein_neuer_upload(client, reference, campaign):
 def test_vor_dem_beginn_kein_upload(client, reference, campaign):
     campaign.starts_at = timezone.now() + timedelta(days=1)
     campaign.save()
-    assert start(client, reference, size=10).status_code == 400
+    assert start(client, reference, size=10_000).status_code == 400
 
 
 def test_in_der_nachfrist_darf_ein_begonnener_upload_fertig_werden(client, reference, campaign):

@@ -18,7 +18,7 @@ src/
 │   ├── window.py          # Zeitfenster: Stufen der Aktion und Tabelle, was jetzt erlaubt ist (#150)
 │   ├── services.py        # Fachverhalten zur Submission: Angaben, Löschung, Widerruf, Equipment-Foto; Zusammenführen: merge_preview, merge_submissions (#31)
 │   ├── protokoll.py       # Akteur (Participant/Operator), Guard je Akteur und Protokoll (#151)
-│   ├── masters.py         # Lebenszyklus eines Masters: start, sign, finish (mit Ersetzen, Dubletten, Begleitdatei), abort, delete, Aufräumen
+│   ├── masters.py         # Lebenszyklus eines Masters: start (mit Vorab-Prüfung des Headers, #204), sign, finish (mit Ersetzen, Dubletten, Begleitdatei), abort, delete, Aufräumen
 │   ├── belegung.py        # Belegung gegen Quote und Gesamtgrenze, aufgegebene Uploads
 │   ├── delivery.py        # Auslieferung des Equipment-Fotos für Views und Admin
 │   ├── export.py          # Export: Manifest, Download-Liste (aria2c), endgültiger Export

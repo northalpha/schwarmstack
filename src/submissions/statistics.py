@@ -15,7 +15,7 @@ from django.db.models.functions import TruncDate
 from django.urls import reverse
 
 from .belegung import live_uploads, usage
-from .models import Campaign, Master, Submission
+from .models import Campaign, EarlyRejection, Master, Submission
 from .validation import Category
 from .verlauf import Chart, charts
 
@@ -34,9 +34,13 @@ class ChannelRow:
 
 @dataclass(frozen=True)
 class RejectionRow:
+    """`count`: abgelehnte Master (nach dem Upload). `early`: vorab beim Start abgelehnte Dateien,
+    ohne Master (#204)."""
+
     label: str
     count: int
     url: str
+    early: int = 0
 
 
 @dataclass
@@ -168,12 +172,18 @@ def _rejections() -> list[RejectionRow]:
         .annotate(n=Count("pk"))
         .values_list("rejection_category", "n")
     )
+    early = dict(
+        EarlyRejection.objects.values_list("category")
+        .annotate(n=Count("pk"))
+        .values_list("category", "n")
+    )
     changelist = reverse("operator:submissions_master_changelist")
     return [
         RejectionRow(
             category.label,
             counts.get(category.value, 0),
             f"{changelist}?state__exact=rejected&rejection_category__exact={category.value}",
+            early.get(category.value, 0),
         )
         for category in Category
     ]
