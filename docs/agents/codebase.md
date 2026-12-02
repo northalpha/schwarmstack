@@ -20,6 +20,7 @@ src/
 │   ├── einwilligung.py    # Einwilligung: welche gelten, anlegen, Widerruf samt Folgen, Namensnennung, Equipment-Foto; einziger Schreiber von Consent (#200)
 │   ├── nachtrag.py        # Nachtrag nach dem endgültigen Export melden (ADR 0008)
 │   ├── protokoll.py       # Akteur (Participant/Operator), Guard je Akteur und Protokoll (#151)
+│   ├── handlungen.py      # je Handlung (Löschen, Widerruf, Foto, Namensnennung, Angaben): prüfen, Rückfrage, Meldung für Seite und Admin (#201)
 │   ├── masters.py         # Lebenszyklus eines Masters: start, sign, finish (mit Ersetzen, Dubletten, Begleitdatei), abort, delete, Aufräumen
 │   ├── belegung.py        # Belegung gegen Quote und Gesamtgrenze, aufgegebene Uploads
 │   ├── delivery.py        # Auslieferung des Equipment-Fotos für Views und Admin
@@ -32,7 +33,7 @@ src/
 │   ├── header.py          # Header einmal lesen und parsen (Whitelist, ADR 0010); Grundlage für validation und exposure (#199)
 │   ├── validation.py      # Prüfung der Master auf dem gelesenen Header, Ablehnungskategorien
 │   ├── exposure.py        # Belichtungsangaben (ADR 0010): Deutung, Feld + Herkunft, Änderungen
-│   ├── access.py          # signiertes Cookie: welche Submissions gehören zu diesem Browser
+│   ├── access.py          # signiertes Cookie: welche Submissions gehören zu diesem Browser; own_submission
 │   ├── views.py, api.py   # Seiten für Teilnehmende / JSON-API für Uppy
 │   ├── public.py          # öffentlich ohne Cookie: /zahlen.json (Community-Zahlen, ADR 0009)
 │   ├── admin.py           # Admin: Aktion pflegen, Angaben ändern; ruft services auf

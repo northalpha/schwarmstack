@@ -149,6 +149,10 @@ _Avoid_: Aufbewahrungsfrist, Retention, Löschfristen (Mehrzahl)
 Wer eine Operation an einer Submission auslöst: Teilnehmende oder ein Betreiber. Teilnehmende sind nur eine Rollenmarke ohne Identität (ADR 0002), ein Betreiber trägt sein Konto. Jede Operation kennt den Akteur, prüft das Zeitfenster selbst und schreibt das **Protokoll** selbst; im Protokoll stehen Teilnehmende als „durch Teilnehmende“, ohne Person.
 _Avoid_: Benutzer, Aufrufer
 
+**Handlung** (`handlungen`):
+Was ein **Akteur** auf der Submission-Seite oder im Admin auslöst: Master löschen, Submission löschen, Equipment-Foto löschen oder hinzufügen, Widerruf, Namensnennung erlauben, Angaben ändern. Je Handlung steht einmal, ob sie jetzt geht (und warum nicht), wie vorher nachgefragt und was danach gemeldet wird; Texte je Akteur (Teilnehmende per Du, Betreiber neutral).
+_Avoid_: Aktion (das ist die **Aktion**), Use Case
+
 **Protokoll** (`LogEntry`):
 Die Liste aller Änderungen an Submissions und Mastern, im Admin einsehbar. Jeder Eintrag nennt den Betreiber oder „durch Teilnehmende“; vollständig ist es, weil die Operation es schreibt, nicht ihr Aufrufer.
 

@@ -1,7 +1,8 @@
 """Admin der Betreiber: Aktion pflegen, Submissions und Master ansehen und ändern (Ticket #29).
 
-Löschung, Widerruf und Master löschen sind Fachverhalten (`services`); der Admin fragt nach,
-löst sie aus; das Protokoll (Djangos `LogEntry`) schreiben die Operationen selbst.
+Löschung, Widerruf und Master löschen sind Handlungen (`handlungen`): Sie sagen, ob sie gehen,
+wie nachgefragt und was gemeldet wird; der Admin rendert das. Das Protokoll (Djangos `LogEntry`)
+schreiben die Operationen selbst, alles Übrige der Admin über `protokoll.log`.
 """
 
 import dataclasses
@@ -24,9 +25,19 @@ from schwarmstack.models import ProtocolEntry
 from schwarmstack.operator_site import site
 from storage import get_storage
 
-from . import belegung, delivery, einwilligung, export, exposure, masters, services, window
+from . import (
+    belegung,
+    delivery,
+    einwilligung,
+    export,
+    exposure,
+    handlungen,
+    masters,
+    services,
+    window,
+)
 from .models import Campaign, Consent, Master, Submission
-from .protokoll import Operator
+from .protokoll import Operator, log
 
 # -- Aktion --------------------------------------------------------------------
 
@@ -112,6 +123,12 @@ class CampaignAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
+    def log_addition(self, request, obj, message):
+        log(Operator(request.user), obj, message, added=True)
+
+    def log_change(self, request, obj, message):
+        log(Operator(request.user), obj, message)
+
     def get_readonly_fields(self, request, obj=None):
         readonly = ["current_usage"]
         if obj is not None and window.is_frozen(obj):
@@ -190,9 +207,9 @@ class CampaignAdmin(admin.ModelAdmin):
         except export.ExportError:  # Löschfrist abgelaufen: keine Links mehr
             raise Http404 from None
         if links:
-            self.log_change(request, campaign, "Links für den endgültigen Export ausgestellt")
+            log(Operator(request.user), campaign, "Links für den endgültigen Export ausgestellt")
         else:
-            self.log_change(request, campaign, "Vorläufiger Export erstellt")
+            log(Operator(request.user), campaign, "Vorläufiger Export erstellt")
         response = JsonResponse(data, json_dumps_params={"ensure_ascii": False, "indent": 2})
         kind = "endgueltig" if links else "vorlaeufig"
         response["Content-Disposition"] = f'attachment; filename="manifest-{kind}.json"'
@@ -203,8 +220,10 @@ class CampaignAdmin(admin.ModelAdmin):
         if not export.links_available(campaign):
             raise Http404
         text = export.download_list(export.manifest(campaign, links=True))
-        self.log_change(
-            request, campaign, "Links für den endgültigen Export ausgestellt (Download-Liste)"
+        log(
+            Operator(request.user),
+            campaign,
+            "Links für den endgültigen Export ausgestellt (Download-Liste)",
         )
         response = HttpResponse(text, content_type="text/plain; charset=utf-8")
         response["Content-Disposition"] = 'attachment; filename="download-liste.txt"'
@@ -224,7 +243,7 @@ class CampaignAdmin(admin.ModelAdmin):
             except export.ExportError as exc:
                 self.message_user(request, str(exc), messages.ERROR)
             else:
-                self.log_change(request, campaign, "Endgültiger Export ausgelöst")
+                log(Operator(request.user), campaign, "Endgültiger Export ausgelöst")
                 self.message_user(
                     request,
                     "Endgültiger Export ausgelöst. Die Löschfrist läuft 30 Tage.",
@@ -344,6 +363,10 @@ class MasterInline(admin.TabularInline):
     def has_change_permission(self, request, obj=None):
         return False
 
+    def get_formset(self, request, obj=None, **kwargs):
+        self.akteur = Operator(request.user)  # für die Links je Master
+        return super().get_formset(request, obj, **kwargs)
+
     @admin.display(description="Größe")
     def size_display(self, master):
         return _master_size(master)
@@ -367,7 +390,7 @@ class MasterInline(admin.TabularInline):
                     "Belichtungsangaben",
                 )
             )
-        if masters.is_deletable(master) and window.allowed(window.Action.OPERATOR_CORRECT):
+        if handlungen.MASTER_LOESCHEN.erlaubt(self.akteur, master):
             links.append((_master_url("delete", master), "Löschen …"))
         return format_html_join(" · ", '<a href="{}">{}</a>', links) or "–"
 
@@ -470,25 +493,22 @@ class SubmissionAdmin(admin.ModelAdmin):
         )
 
     def save_model(self, request, obj, form, change):
-        if change and form.changed_data and not window.allowed(window.Action.OPERATOR_CORRECT):
-            raise PermissionDenied(window.refusal(window.Action.OPERATOR_CORRECT))
-        if change and form.changed_data:
-            # Gespeichert wird über das Fachverhalten; `credit_name` fehlt im Formular, wenn die
-            # Submission keine gültige Einwilligung zur Namensnennung hat.
-            request.details_logged = services.update_details(
+        if not (change and form.changed_data):
+            return
+        # Gespeichert wird über die Handlung; `credit_name` fehlt im Formular, wenn die
+        # Submission keine gültige Einwilligung zur Namensnennung hat.
+        try:
+            handlungen.ANGABEN_AENDERN.ausfuehren(
+                Operator(request.user),
                 obj,
-                actor=Operator(request.user),
                 setup_description=obj.setup_description,
                 credit_name=obj.credit_name if "credit_name" in form.fields else None,
             )
+        except (window.NotAllowed, handlungen.Gegenstandslos) as exc:
+            raise PermissionDenied(getattr(exc, "reason", None)) from None
 
     def log_change(self, request, obj, message):
-        """Das Protokoll zu den Angaben schreibt `services.update_details` selbst; Django
-        soll es nicht noch einmal anlegen. Andere Einträge (Download, Löschung) bleiben."""
-        if getattr(request, "details_logged", False) and obj.pk:
-            request.details_logged = False
-            return
-        super().log_change(request, obj, message)
+        """Das Protokoll schreibt die Handlung selbst (`protokoll.log`)."""
 
     def has_add_permission(self, request):
         return False
@@ -514,9 +534,7 @@ class SubmissionAdmin(admin.ModelAdmin):
             "deleted_by",
             "amended_at",
         ]
-        if obj is not None and (
-            obj.is_deleted or obj.is_merged or not window.allowed(window.Action.OPERATOR_CORRECT)
-        ):
+        if obj is not None and not handlungen.ANGABEN_AENDERN.erlaubt(Operator(request.user), obj):
             readonly += ["credit_name", "setup_description"]
         return readonly
 
@@ -624,7 +642,19 @@ class SubmissionAdmin(admin.ModelAdmin):
             *super().get_urls(),
         ]
 
-    def _confirm(self, request, submission, *, title, question, details=(), button):
+    def _rueckfrage(self, request, submission, handlung, ziel):
+        """Erst die Rückfrage, nach dem Absenden die Handlung. Geht sie nicht oder ist sie
+        gegenstandslos, gibt es die Seite nicht (404)."""
+        akteur = self._actor(request)
+        try:
+            if request.method == "POST":
+                if meldung := handlung.ausfuehren(akteur, ziel):
+                    self.message_user(request, meldung, messages.SUCCESS)
+                return HttpResponseRedirect(_change_url(submission.pk))
+            handlung.pruefen(akteur, ziel)
+        except (window.NotAllowed, handlungen.Gegenstandslos):
+            raise Http404 from None
+        frage = handlung.rueckfrage(akteur, ziel)
         return TemplateResponse(
             request,
             "admin/submissions/confirm.html",
@@ -632,10 +662,10 @@ class SubmissionAdmin(admin.ModelAdmin):
                 **self.admin_site.each_context(request),
                 "opts": self.opts,
                 "original": submission,
-                "title": title,
-                "question": question,
-                "details": details,
-                "button": button,
+                "title": frage.titel,
+                "question": frage.frage,
+                "details": frage.details,
+                "button": frage.knopf,
                 "cancel_url": _change_url(submission.pk),
             },
         )
@@ -652,21 +682,7 @@ class SubmissionAdmin(admin.ModelAdmin):
     @method_decorator(require_http_methods(["GET", "POST"]))
     def delete_submission_view(self, request, pk):
         submission = self._submission(request, pk)
-        if submission.is_merged:
-            raise Http404  # ein Alias hat nichts zu löschen; gelöscht wird das Ziel
-        if request.method == "POST":
-            if not submission.is_deleted:
-                services.delete_submission(submission, actor=self._actor(request))
-                self.message_user(request, f"Submission {submission} wurde gelöscht.")
-            return HttpResponseRedirect(_change_url(submission.pk))
-        return self._confirm(
-            request,
-            submission,
-            title=f"Submission {submission} löschen",
-            question=services.DELETE_SUBMISSION_QUESTION,
-            details=[str(m) for m in masters.deletable(submission.masters.all())],
-            button="Ja, löschen",
-        )
+        return self._rueckfrage(request, submission, handlungen.SUBMISSION_LOESCHEN, submission)
 
     @method_decorator(require_http_methods(["GET", "POST"]))
     def merge_view(self, request, pk):
@@ -716,42 +732,15 @@ class SubmissionAdmin(admin.ModelAdmin):
     @method_decorator(require_http_methods(["GET", "POST"]))
     def delete_master_view(self, request, pk, master_id):
         master = self._master(request, pk, master_id)
-        if not masters.is_deletable(master) or not window.allowed(window.Action.OPERATOR_CORRECT):
-            raise Http404
-        submission = master.submission
-        if request.method == "POST":
-            description = masters.label(master)
-            masters.delete(master, actor=self._actor(request))
-            self.message_user(request, f"Master {description} wurde gelöscht.")
-            return HttpResponseRedirect(_change_url(submission.pk))
-        return self._confirm(
-            request,
-            submission,
-            title=f"Master aus {submission} löschen",
-            question=services.delete_master_question(master),
-            details=[
-                " · ".join(
-                    [
-                        master.get_channel_display(),
-                        master.original_name,
-                        _master_size(master),
-                        master.get_state_display(),
-                    ]
-                )
-            ],
-            button="Ja, löschen",
-        )
+        return self._rueckfrage(request, master.submission, handlungen.MASTER_LOESCHEN, master)
 
     def download_view(self, request, pk, master_id):
         master = self._master(request, pk, master_id)
         if master.state != Master.State.ACCEPTED:
             raise Http404
         url = get_storage().download_url(master.key)
-        self.log_change(
-            request,
-            master.submission,
-            f"Master {masters.label(master)} heruntergeladen",
-        )
+        label = masters.label(master)
+        log(self._actor(request), master.submission, f"Master {label} heruntergeladen")
         return HttpResponseRedirect(url)
 
     def _serve_photo(self, request, pk, *, thumbnail):
@@ -766,55 +755,13 @@ class SubmissionAdmin(admin.ModelAdmin):
     @method_decorator(require_http_methods(["GET", "POST"]))
     def delete_photo_view(self, request, pk):
         submission = self._submission(request, pk)
-        if submission.photo is None:
-            raise Http404
-        if request.method == "POST":
-            einwilligung.delete_photo(submission, actor=self._actor(request))
-            self.message_user(request, "Das Equipment-Foto und das Thumbnail wurden gelöscht.")
-            return HttpResponseRedirect(_change_url(submission.pk))
-        return self._confirm(
-            request,
-            submission,
-            title=f"Equipment-Foto aus {submission} löschen",
-            question=(
-                "Foto und Thumbnail werden sofort und endgültig gelöscht. Das widerruft die "
-                "Einwilligung zum Foto; sie bleibt mit dem Zeitpunkt des Widerrufs stehen."
-            ),
-            button="Ja, löschen",
-        )
+        return self._rueckfrage(request, submission, handlungen.FOTO_LOESCHEN, submission)
 
     @method_decorator(require_http_methods(["GET", "POST"]))
     def revoke_view(self, request, pk, consent_id):
         submission = self._submission(request, pk)
-        # Nur Namensnennung und Equipment-Foto lassen sich widerrufen; für die Nutzung im Projekt
-        # gibt es die Löschung der Submission.
-        consent = get_object_or_404(
-            Consent, pk=consent_id, submission=submission, kind__in=einwilligung.REVOCABLE
-        )
-        if request.method == "POST":
-            if einwilligung.revoke(consent, actor=self._actor(request)):
-                name = consent.get_kind_display()
-                self.message_user(request, f"Widerruf ({name}) vermerkt.", messages.SUCCESS)
-            return HttpResponseRedirect(_change_url(submission.pk))
-        if consent.kind == Consent.Kind.EQUIPMENT_PHOTO:
-            question = (
-                "Widerruf der Einwilligung zum Equipment-Foto vermerken? Foto und Thumbnail "
-                "werden sofort gelöscht. Die Einwilligung bleibt mit dem Zeitpunkt des Widerrufs "
-                "stehen."
-            )
-        else:
-            question = (
-                "Widerruf der Einwilligung zur Namensnennung vermerken? Die Namensnennung wird "
-                "gelöscht und aus den Begleitdateien entfernt; die Submission bleibt anonym. Die "
-                "Einwilligung bleibt mit dem Zeitpunkt des Widerrufs stehen."
-            )
-        return self._confirm(
-            request,
-            submission,
-            title=f"Widerruf für {submission}",
-            question=question,
-            button="Ja, Widerruf vermerken",
-        )
+        consent = get_object_or_404(Consent, pk=consent_id, submission=submission)
+        return self._rueckfrage(request, submission, handlungen.WIDERRUF, consent)
 
 
 # -- Master (Liste, z. B. abgelehnte nach Kategorie) ---------------------------

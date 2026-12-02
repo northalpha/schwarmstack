@@ -4,8 +4,8 @@ import functools
 import json
 
 from django.contrib import messages
-from django.http import Http404, JsonResponse
-from django.shortcuts import get_object_or_404, redirect
+from django.http import JsonResponse
+from django.shortcuts import redirect
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -15,20 +15,13 @@ from .models import Master, Submission
 from .protokoll import PARTICIPANT
 
 
-def _submission(request, reference) -> Submission:
-    if not access.may_access(request, reference):
-        raise Http404
-    submission = get_object_or_404(Submission, reference=reference)
-    return submission.merged_into or submission  # eine zusammengeführte Quelle ist nur Alias
-
-
 def _with_master(view):
     """Übergibt den Master der eigenen Submission. Fehlt er, wurde er gelöscht, etwa in einem
     anderen Tab, während dieser noch hochlädt; das soll der Uploader verständlich anzeigen."""
 
     @functools.wraps(view)
     def wrapper(request, reference, master_id):
-        submission = _submission(request, reference)
+        submission = access.own_submission(request, reference)
         master = Master.objects.filter(public_id=master_id, submission=submission).first()
         if master is None:
             return JsonResponse({"error": "Dieser Master wurde gelöscht."}, status=404)
@@ -65,7 +58,7 @@ def master_json(master: Master) -> dict:
 
 @require_POST
 def start(request, reference):
-    submission = _submission(request, reference)
+    submission = access.own_submission(request, reference)
     try:
         data = _json(request)
         master, url = masters.start(
@@ -158,12 +151,11 @@ def change_exposure(request, master):
     try:
         data = request.POST.dict() if from_form else _json(request)
         services.change_exposure(master, data, actor=PARTICIPANT)
-    except window.NotAllowed:
-        error = "Die Aktion ist beendet. Belichtungsangaben ändert jetzt nur noch der Betreiber."
+    except window.NotAllowed as exc:
         if from_form:
-            messages.error(request, error)
+            messages.error(request, exc.reason)
             return back
-        return JsonResponse({"error": error}, status=403)
+        return JsonResponse({"error": exc.reason}, status=403)
     except (masters.UploadError, exposure.InvalidInput) as exc:
         if from_form:
             messages.error(request, str(exc))

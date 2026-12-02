@@ -48,6 +48,9 @@ grün ist, wird im Review nicht wiederholt.
   Admin neu entsteht, ist ein Befund. Schreibzugriffe dort und an Einwilligungen außerhalb von
   `einwilligung.py` fängt `tests/test_fachregeln_ort.py`; im Review bleiben Bedingungen („darf
   das jetzt?“), die dort stehen, obwohl sie Fachverhalten sind.
+- Ob eine Handlung der Teilnehmenden oder Betreiber geht, wie vorher nachgefragt und was danach
+  gemeldet wird, steht je Handlung in `src/submissions/handlungen.py`; Seite und Admin rendern
+  nur. Dass sie dafür nicht selbst `window` fragen, prüft `tests/test_fachregeln_ort.py`.
 - Zugriff auf Dateien nur über `storage.get_storage()` und das `Storage`-Protokoll in
   `src/storage/__init__.py`. Eine neue Methode bekommt jeder Adapter (`local.py`, `s3.py`) und
   einen Fall in `tests/test_speicher_contract.py`, der für alle Adapter läuft.

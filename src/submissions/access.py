@@ -4,6 +4,8 @@ Das Cookie ist signiert und enthält die Submission-IDs dieses Browsers.
 """
 
 from django.conf import settings
+from django.http import Http404
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 # Name bleibt trotz Umbenennung (Issue #66): Ein neuer Name sperrte Teilnehmende aus ihren
@@ -44,6 +46,17 @@ def has_room(held: int) -> bool:
     """`held` zählt nur bestehende Submissions: Gelöschte bleiben im Cookie, belegen aber
     keinen Platz."""
     return held < MAX_PER_BROWSER
+
+
+def own_submission(request, reference: str):
+    """Die Submission dieses Browsers zur Submission-ID, sonst `Http404`. Eine zusammengeführte
+    Quelle ist nur Alias: Es kommt ihr Ziel zurück."""
+    from .models import Submission  # noqa: PLC0415
+
+    if not may_access(request, reference):
+        raise Http404
+    submission = get_object_or_404(Submission, reference=reference)
+    return submission.merged_into or submission
 
 
 def may_access(request, reference: str) -> bool:

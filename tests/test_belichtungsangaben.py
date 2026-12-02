@@ -242,11 +242,28 @@ def test_nach_ende_der_aktion_lehnt_die_api_aenderungen_ab(participant, campaign
 
     response = participant.save_exposure(master, instrument="anders")
     assert response.status_code == 403
+    assert response.json()["error"] == (
+        "Die Aktion ist beendet. Belichtungsangaben ändert jetzt nur noch der Betreiber."
+    )
     master.refresh_from_db()
     assert master.instrument == "DWARF3 TELE"
     html = participant.page()
     assert "DWARF3 TELE" in html
     assert 'name="instrument"' not in html
+
+
+def test_api_nennt_den_grund_einer_ablehnung(participant):
+    """Nicht pauschal „Aktion beendet“, sondern der Grund (Issue #201)."""
+    from uploads_helper import start
+
+    from submissions.models import Master
+
+    response = start(participant.client, participant.reference, size=2048)
+    master = Master.objects.get(public_id=response.json()["masterId"])
+
+    response = participant.save_exposure(master, instrument="anders")
+    assert response.status_code == 403
+    assert response.json()["error"] == "Belichtungsangaben gibt es nur für angenommene Master."
 
 
 def test_ohne_javascript_speichert_das_formular_und_fuehrt_zurueck(participant):

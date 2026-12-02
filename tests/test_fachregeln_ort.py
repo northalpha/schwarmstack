@@ -77,3 +77,27 @@ def test_nur_einwilligung_aendert_einwilligungen():
             ):
                 treffer.append(f"{datei.name}:{knoten.lineno} .{knoten.func.attr}()")
     assert not treffer, "Einwilligungen ändert nur einwilligung.py: " + ", ".join(treffer)
+
+
+ZEITFENSTER_DER_HANDLUNGEN = {"PARTICIPANT_CHANGE", "OPERATOR_CORRECT"}
+
+
+@pytest.mark.parametrize("datei", OBERFLAECHEN)
+def test_oberflaechen_fragen_handlungen_nicht_selbst_das_zeitfenster(datei):
+    """Ob eine Handlung geht, sagt `handlungen`; die Oberflächen fragen nicht vorab `window`
+    (Issue #201)."""
+    treffer = [
+        f"{datei}:{knoten.lineno}"
+        for knoten in ast.walk(ast.parse((SUBMISSIONS / datei).read_text()))
+        if isinstance(knoten, ast.Attribute)
+        and knoten.attr in ZEITFENSTER_DER_HANDLUNGEN
+        and _kette(knoten.value) & {"Action", "window"}
+    ]
+    assert not treffer, "Zeitfenster einer Handlung in der Oberfläche: " + ", ".join(treffer)
+
+
+def test_admin_protokolliert_nur_ueber_protokoll():
+    """Alle Protokolleinträge laufen über `protokoll.log`, nicht über Djangos `log_change`."""
+    quelle = (SUBMISSIONS / "admin.py").read_text()
+    assert "self.log_change(" not in quelle
+    assert "details_logged" not in quelle
