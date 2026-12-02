@@ -10,7 +10,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from . import access, exposure, masters, services, uploads, window
+from . import access, exposure, header, masters, services, uploads, window
 from .models import Master, Submission
 from .protokoll import PARTICIPANT
 
@@ -56,18 +56,40 @@ def master_json(master: Master) -> dict:
     }
 
 
+def _form_int(value):
+    """Zahl aus einem Formularfeld; alles andere bleibt und fällt in der Prüfung auf."""
+    return int(value) if isinstance(value, str) and value.isascii() and value.isdigit() else value
+
+
+def _head(request) -> bytes | None:
+    """Der Anfang der Datei aus dem Start (#204), höchstens so viel, wie `header` je liest."""
+    upload = request.FILES.get("head")
+    if upload is None:
+        return None
+    if upload.size > header.MAX_XISF_HEADER:
+        raise masters.UploadError("Der Anfang der Datei ist zu groß.")
+    return upload.read()
+
+
 @require_POST
 def start(request, reference):
+    """Start eines Uploads: Angaben und der Anfang der Datei als Multipart-Formular (#204).
+
+    Reicht der Anfang nicht, um den Header zu lesen, antwortet der Server mit `needBytes`; der
+    Uploader schickt den Start dann mit so vielen Bytes erneut."""
     submission = access.own_submission(request, reference)
+    data = request.POST
     try:
-        data = _json(request)
         master, url = masters.start(
             submission,
             channel=data.get("channel"),
             filename=data.get("filename"),
-            size=data.get("size"),
-            replaces=data.get("replaces"),
+            size=_form_int(data.get("size")),
+            head=_head(request),
+            replaces=data.get("replaces") or None,
         )
+    except masters.HeadIncomplete as exc:
+        return JsonResponse({"needBytes": exc.needed})
     except masters.UploadError as exc:
         return _error(exc, 400)
     return JsonResponse(

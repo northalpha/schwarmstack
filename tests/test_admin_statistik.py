@@ -7,7 +7,7 @@ import pytest
 from admin_helper import ADMIN, submission_url
 from django.utils import timezone
 from files import fits, xisf
-from uploads_helper import new_submission, start, upload
+from uploads_helper import new_submission, start, start_with_head, upload
 
 from submissions.models import Master, Submission
 
@@ -21,7 +21,8 @@ HA_DATA = xisf()
 
 @pytest.fixture
 def bestand(campaign, valid_form, settings, tmp_path, operator_client):
-    """A: L + Hα angenommen. B: Dublette von A, zwei abgelehnt. C: ein Upload läuft.
+    """A: L + Hα angenommen. B: Dublette von A, zwei abgelehnt, zwei vorab abgelehnt.
+    C: ein Upload läuft.
     D: gelöscht. E: ein abgebrochener Upload."""
     settings.STORAGE_LOCAL_DIR = tmp_path
     a_client, a = new_submission(valid_form)
@@ -30,18 +31,20 @@ def bestand(campaign, valid_form, settings, tmp_path, operator_client):
 
     b_client, b = new_submission(valid_form)
     upload(b_client, b.reference, L_DATA, channel="L")
-    upload(b_client, b.reference, fits(bitpix=16), channel="R", filename="r.fits")
-    upload(b_client, b.reference, fits(), channel="RGB", filename="rgb.fits")
+    upload(b_client, b.reference, fits(bitpix=16), channel="R", filename="r.fits", lying=True)
+    upload(b_client, b.reference, fits(), channel="RGB", filename="rgb.fits", lying=True)
+    start_with_head(b_client, b.reference, fits(bitpix=16), channel="G")  # vorab abgelehnt
+    start_with_head(b_client, b.reference, xisf(), filename="falsch.fits")  # vorab abgelehnt
 
     c_client, c = new_submission(valid_form)
-    start(c_client, c.reference, size=1000)
+    start(c_client, c.reference, size=10_000)
 
     d_client, d = new_submission(valid_form)
     upload(d_client, d.reference, fits(width=9), channel="B", filename="b.fits")
     operator_client.post(submission_url(d, "loeschen/"))
 
     e_client, e = new_submission(valid_form)
-    master_id = start(e_client, e.reference, size=2000).json()["masterId"]
+    master_id = start(e_client, e.reference, size=20_000).json()["masterId"]
     e_client.post(f"/submission/{e.reference}/master/{master_id}/abbrechen/")
     return {"a": a, "b": b, "c": c, "d": d, "e": e}
 
@@ -106,8 +109,8 @@ def test_angenommene_master_je_kanal(operator_client, bestand):
 def test_belegung_gegen_die_gesamtgrenze(operator_client, bestand):
     _, s = statistik(operator_client)
     assert s.accepted == 2 * len(L_DATA) + len(HA_DATA)
-    assert s.reserved == 1000
-    assert s.used == s.accepted + 1000
+    assert s.reserved == 10_000
+    assert s.used == s.accepted + 10_000
     assert s.global_cap == 400 * GIB
 
 
@@ -127,6 +130,18 @@ def test_ablehnungen_nach_kategorie_mit_link_zur_liste(operator_client, bestand)
     assert link in response.content.decode().replace("&amp;", "&")
     listed = operator_client.get(link).context["cl"].result_list
     assert [m.original_name for m in listed] == ["r.fits"]
+
+
+def test_vorab_abgelehnte_als_eigene_zahl_je_kategorie(operator_client, bestand):
+    """Beim Start abgelehnte Dateien haben keinen Master; sie zählen getrennt (#204)."""
+    response, s = statistik(operator_client)
+    early = {r.label: r.early for r in s.rejections}
+    assert early["kein 32-Bit-Gleitkomma"] == 1
+    assert early["falsches Format"] == 1
+    assert early["falsche Ebenen für den Kanal"] == 0
+    counts = {r.label: r.count for r in s.rejections}
+    assert counts["kein 32-Bit-Gleitkomma"] == 1
+    assert "vorab beim Start" in response.content.decode()
 
 
 def test_verlauf_je_tag_in_berliner_zeit(operator_client, bestand):

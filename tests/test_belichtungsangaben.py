@@ -258,7 +258,7 @@ def test_api_nennt_den_grund_einer_ablehnung(participant):
 
     from submissions.models import Master
 
-    response = start(participant.client, participant.reference, size=2048)
+    response = start(participant.client, participant.reference, size=20_480)
     master = Master.objects.get(public_id=response.json()["masterId"])
 
     response = participant.save_exposure(master, instrument="anders")

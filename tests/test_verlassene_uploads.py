@@ -19,7 +19,7 @@ HOUR = timedelta(hours=1)
 
 def laufender_upload(client, reference):
     """Ein Master im Upload mit Upload-ID im Speicher; gibt (Master, Upload-ID) zurück."""
-    body = start(client, reference, size=2048).json()
+    body = start(client, reference, size=20_480).json()
     upload_id = create(client, body["url"])
     master = Master.objects.get(public_id=body["masterId"])
     master.upload_id = upload_id
@@ -84,7 +84,7 @@ def test_alter_master_mit_juengerer_aktivitaet_bleibt(client, reference):
 def test_abgebrochener_master_gibt_die_reservierung_frei(client, reference):
     master, _ = laufender_upload(client, reference)
     aktiv_vor(master, 72 * HOUR)
-    assert usage(master.submission.masters.all()).reserved == 2048
+    assert usage(master.submission.masters.all()).reserved == 20_480
 
     abbrechen()
 
@@ -104,7 +104,7 @@ def test_ohne_last_activity_zaehlt_created_at(client, reference):
 
 
 def test_ohne_upload_id_wird_nur_der_zustand_gesetzt(client, reference):
-    master = Master.objects.get(public_id=start(client, reference, size=2048).json()["masterId"])
+    master = Master.objects.get(public_id=start(client, reference, size=20_480).json()["masterId"])
     aktiv_vor(master, 72 * HOUR)
 
     abbrechen()

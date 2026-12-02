@@ -9,6 +9,7 @@ Der Browser lädt Master per S3-Multipart-Upload direkt in den Hetzner-S3-Speich
 - Unvollständige Multipart-Uploads räumt eine Lifecycle-Regel im Bucket nach 7 Tagen ab. Sie ist das Sicherheitsnetz: Die App bricht verlassene Uploads nach 48 Stunden ohne Aktivität selbst im Speicher ab (`abort_abandoned_uploads`, Ticket #162), unabhängig von der Regel.
 - Ausnahme Equipment-Foto: Es ist höchstens 10 MB groß und läuft durch den Server, der es neu speichert und dabei alle EXIF- und GPS-Daten entfernt. Das heißt: Der Server dekodiert das Bild (Pillow, für HEIC pillow-heif) und schreibt nur die Pixel als JPEG neu, statt Metadaten selektiv zu löschen (Ticket #82). Die App liefert Foto und Thumbnail selbst aus; sie sind nie über öffentliche S3-Links erreichbar.
 - Ein Master ist höchstens 500 MB groß; die Grenze wird beim Start des Uploads geprüft.
+- Ergänzung (#204): Der Anfang eines Masters läuft doch über den App-Server, nicht die Datei. Der Browser schickt beim Start die ersten 1 MiB (kleinere Dateien ganz) mit, bei einem größeren XISF-Header genau so viel, wie der Header lang ist (höchstens 64 MiB, dieselbe Grenze wie beim Range Request nach dem Upload). Der Server prüft daran den Header vorab und speichert nichts davon. Das ist dieselbe Menge, die er nach dem Upload ohnehin per Range Request liest; die Pixeldaten bleiben aus dem Datenweg. Übertragen wird der Anfang als Multipart-Formular, weil er als JSON mit Base64 die Grenze `DATA_UPLOAD_MAX_MEMORY_SIZE` (2,5 MB) schon bei 1 MiB fast erreicht und bei großen XISF-Headern sprengt.
 
 ## Considered Options
 

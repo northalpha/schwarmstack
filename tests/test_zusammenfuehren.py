@@ -5,6 +5,7 @@ import json
 import pytest
 from admin_helper import log_messages
 from files import fits
+from uploads_helper import start
 
 from submissions import protokoll, services
 from submissions.models import Master, Submission
@@ -94,7 +95,7 @@ def test_laufender_upload_blockiert(zwei, operator_actor):
     from uploads_helper import start
 
     ziel, quelle = zwei
-    assert start(quelle.client, quelle.reference, size=1024).status_code == 201
+    assert start(quelle.client, quelle.reference, size=10_240).status_code == 201
     with pytest.raises(services.MergeRefused) as refused:
         merge(operator_actor, ziel.submission, quelle.submission)
     assert "Upload" in refused.value.reasons[0]
@@ -141,7 +142,7 @@ def test_summe_ueber_der_quote_ist_erlaubt_und_bremst_neue_uploads(zwei, operato
 
     merge(operator_actor, ziel.submission, quelle.submission)
 
-    assert start(ziel.client, ziel.reference, size=1024).status_code != 201
+    assert start(ziel.client, ziel.reference, size=10_240).status_code != 201
 
 
 # -- Namensnennung ---------------------------------------------------------------
@@ -328,11 +329,9 @@ def test_browser_der_quelle_arbeitet_auf_dem_ziel_weiter(zwei, operator_actor):
     merge(operator_actor, ziel.submission, quelle.submission)
 
     master = Master.objects.get(
-        public_id=quelle.client.post(
-            f"/submission/{ziel.reference}/master/",
-            json.dumps({"channel": "L", "filename": "neu.fits", "size": 1024}),
-            content_type="application/json",
-        ).json()["masterId"]
+        public_id=start(quelle.client, ziel.reference, filename="neu.fits", size=10_240).json()[
+            "masterId"
+        ]
     )
     assert master.submission == ziel.submission
 

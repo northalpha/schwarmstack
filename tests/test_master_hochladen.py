@@ -79,7 +79,7 @@ def test_begleitdatei(client, reference, storage_dir, campaign):
 
 @pytest.mark.parametrize("channel", ["", "X", "rgb", None])
 def test_ohne_gueltigen_kanal_kein_upload(client, reference, channel):
-    response = start(client, reference, channel=channel, size=10)
+    response = start(client, reference, channel=channel, size=10_000)
     assert response.status_code == 400
     assert "Kanal" in response.json()["error"]
     assert Master.objects.count() == 0
@@ -87,7 +87,7 @@ def test_ohne_gueltigen_kanal_kein_upload(client, reference, channel):
 
 @pytest.mark.parametrize("filename", ["bild.tif", "bild.fits.zip", "bild", "bild.xisf.exe"])
 def test_falsche_endung_kein_upload(client, reference, filename):
-    response = start(client, reference, filename=filename, size=10)
+    response = start(client, reference, filename=filename, size=10_000)
     assert response.status_code == 400
     assert Master.objects.count() == 0
 
@@ -107,13 +107,13 @@ def test_ungueltiges_json(client, reference):
 
 def test_alle_kanaele_aus_dem_glossar(client, reference):
     for channel in ["L", "R", "G", "B", "Ha", "OIII", "SII", "IR", "RGB"]:
-        assert start(client, reference, channel=channel, size=10).status_code == 201
+        assert start(client, reference, channel=channel, size=10_000).status_code == 201
 
 
 def test_fremde_submission_gibt_404(client, reference, valid_form):
     other = Client()
     other.post("/", valid_form)
-    assert start(other, reference, size=10).status_code == 404
+    assert start(other, reference, size=10_000).status_code == 404
 
 
 def test_fremder_master_gibt_404(client, reference, valid_form):
@@ -337,7 +337,7 @@ def test_complete_mit_falschem_etag_schlaegt_fehl(client, reference):
 
 def test_submission_seite_listet_master(client, reference):
     upload(client, reference, DATA, channel="OIII", filename="m101_oiii.fits")
-    start(client, reference, channel="SII", filename="m101_sii.fits", size=10)
+    start(client, reference, channel="SII", filename="m101_sii.fits", size=10_000)
     content = client.get(f"/submission/{reference}/").content.decode()
     assert "m101_oiii.fits" in content
     assert "OIII" in content
@@ -360,7 +360,7 @@ def test_endpunkte_verlangen_csrf(reference, campaign, valid_form, storage_dir):
     token = page.cookies["csrftoken"].value
     client.post("/", dict(valid_form, csrfmiddlewaretoken=token))
     ref = Submission.objects.exclude(reference=reference).get().reference
-    assert start(client, ref, size=10).status_code == 403
+    assert start(client, ref, size=10_000).status_code == 403
 
 
 def test_grosse_teile_gehen_nicht_ueber_den_arbeitsspeicher(

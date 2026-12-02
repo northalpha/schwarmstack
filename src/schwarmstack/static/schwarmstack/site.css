@@ -340,6 +340,16 @@ details.exposure > :last-child { margin-bottom: 1rem; }
 .queue .status { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
 .queue [data-state="accepted"] .status { color: var(--ok); font-weight: 600; }
 .queue [data-state="aborted"] { opacity: .6; }
+/* Vorab-Prüfung des Headers beim Start (#204): pulsierender Punkt, wandernder Balken. */
+.queue [data-state="checking"] .status { color: var(--fg); }
+.queue [data-state="checking"] .status::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .45rem; border-radius: 50%; background: var(--accent); animation: pruefen-puls 1s ease-in-out infinite; }
+.queue [data-state="checking"] progress { background: linear-gradient(90deg, var(--surface2) 0%, var(--accent) 50%, var(--surface2) 100%) 0 0 / 200% 100%; animation: pruefen-balken 1.2s linear infinite; }
+.queue [data-state="checking"] progress::-webkit-progress-bar { background: transparent; }
+@keyframes pruefen-puls { 50% { opacity: .25; transform: scale(.7); } }
+@keyframes pruefen-balken { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .queue [data-state="checking"] .status::before, .queue [data-state="checking"] progress { animation: none; }
+}
 [data-state="error"], .queue [data-state="error"] .status { color: var(--error); }
 button.start { margin-top: 1rem; }
 .uploader .help { margin-top: .25rem; }

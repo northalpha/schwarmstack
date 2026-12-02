@@ -66,7 +66,7 @@ def test_werte_von_hand_bleiben_unangetastet(participant):
 
 def test_nur_angenommene_master(participant):
     accepted = participant.upload(fits(keywords=DWARF))
-    rejected = participant.upload(fits(keywords=DWARF, bitpix=16), channel="R")
+    rejected = participant.upload(fits(keywords=DWARF, bitpix=16), channel="R", lying=True)
     assert rejected.state == Master.State.REJECTED
     legacy(accepted)
 

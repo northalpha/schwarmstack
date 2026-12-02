@@ -27,7 +27,7 @@ from django.utils import timezone
 from storage import S3Request, StorageError, get_storage
 
 from . import ablage, belegung, exposure, header, validation, window
-from .models import Campaign, Master, Submission
+from .models import Campaign, EarlyRejection, Master, Submission
 from .protokoll import PARTICIPANT, Actor, log, require_change
 
 # Endungen der Teilnehmenden -> Endung im Speicher
@@ -53,6 +53,17 @@ _DELETABLE = (Master.State.ACCEPTED, Master.State.UPLOADING)
 
 class UploadError(Exception):
     """Anfrage ist ungültig (HTTP 400)."""
+
+
+class HeadIncomplete(Exception):
+    """Der geschickte Anfang der Datei reicht nicht, um den Header zu lesen (#204).
+
+    `needed`: so viele Bytes vom Anfang der Datei braucht der Server; der Browser schickt den Start
+    mit ihnen erneut. Nur bei XISF-Headern über `header.HEAD_BYTES` (#186)."""
+
+    def __init__(self, needed: int):
+        super().__init__(f"Bitte die ersten {needed} Bytes der Datei schicken.")
+        self.needed = needed
 
 
 class NotFinished(Exception):
@@ -145,8 +156,16 @@ def _replaced_master(submission: Submission, replaces) -> Master:
     return master
 
 
-def start(submission: Submission, *, channel, filename, size, replaces=None) -> tuple[Master, str]:
+def start(
+    submission: Submission, *, channel, filename, size, head, replaces=None
+) -> tuple[Master, str]:
     """Legt einen Master an und gibt den signierten Link zum Anlegen des Multipart-Uploads.
+
+    `head` ist der Anfang der Datei, den der Browser mitschickt: die ersten `header.HEAD_BYTES`
+    (oder die ganze Datei, wenn sie kleiner ist). Er wird mit denselben Regeln wie in `finish`
+    geprüft; eine Datei, die dort abgelehnt würde, startet gar nicht erst (#204). Reicht er für
+    einen großen XISF-Header nicht, wirft `start` `HeadIncomplete`. Maßgeblich bleibt `finish`:
+    Der Browser kann einen anderen Anfang schicken, als er hochlädt.
 
     Mit `replaces` (öffentliche ID eines angenommenen Masters der Submission) ersetzt der neue
     Master den alten, sobald `finish` ihn annimmt. Er gehört dann zum Kanal des alten; geprüft
@@ -171,6 +190,10 @@ def start(submission: Submission, *, channel, filename, size, replaces=None) -> 
     campaign = Campaign.current()
     if campaign is None:
         raise UploadError("Die Aktion ist nicht eingerichtet.")
+    # Die billigen Grenzen zuerst (ohne zu reservieren): Passt die Datei nicht, kommt es auf den
+    # Header nicht an. Verbindlich geprüft wird unten mit der Reservierung.
+    _check_limits(campaign, submission, size, replaced)
+    _precheck_header(head, suffix=suffix, channel=channel, size=size)
 
     # Prüfen und Reservieren in einer Transaktion: Bei SQLite (transaction_mode IMMEDIATE) sind
     # Schreibtransaktionen serialisiert, gleichzeitige Starts überziehen die Grenzen also nicht.
@@ -189,6 +212,31 @@ def start(submission: Submission, *, channel, filename, size, replaces=None) -> 
         master.key = ablage.master_key(submission.reference, master.public_id.hex, suffix)
         master.save()
     return master, get_storage().presign(S3Request("POST", master.key))
+
+
+def _precheck_header(head, *, suffix: str, channel: str, size: int) -> None:
+    """Vorab-Prüfung des Headers aus dem Anfang, den der Browser geschickt hat (#204).
+
+    Liest wie `finish` über `header.read`: Die Lesefunktion liefert die geschickten Bytes und
+    verlangt mehr (`HeadIncomplete`), wenn `read_head` mehr braucht, als die Datei laut Größe hat
+    und der Browser geschickt hat."""
+    if not isinstance(head, bytes):
+        raise UploadError("Der Anfang der Datei fehlt.")
+    if len(head) > size:
+        raise UploadError("Der Anfang der Datei ist größer als die Datei.")
+
+    def read(n: int) -> bytes:
+        if len(head) < min(n, size):
+            raise HeadIncomplete(min(n, size))
+        return head[:n]
+
+    parsed = header.read(read, suffix)
+    result = validation.check(
+        parsed, channel=channel, channel_label=Master.Channel(channel).label, size=size
+    )
+    if not result.ok:
+        EarlyRejection.objects.create(category=result.category)
+        raise UploadError(result.reason)
 
 
 def _ceil_div(a: int, b: int) -> int:

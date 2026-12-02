@@ -202,6 +202,25 @@ def _source_field():
     return models.CharField("Herkunft", max_length=16, choices=Source.choices, blank=True)
 
 
+class EarlyRejection(models.Model):
+    """Vorab-Ablehnung: eine Datei, deren Header schon beim Start abgelehnt wurde (#204).
+
+    Es gibt keinen Master dazu. Gezählt wird nur die Kategorie, für die Statistik; ohne Bezug zur
+    Submission, ohne Dateiname und ohne Grund im Text."""
+
+    category = models.CharField(
+        "Art der Ablehnung", max_length=16, choices=[(c.value, c.label) for c in Category]
+    )
+    created_at = models.DateTimeField("abgelehnt am", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Vorab-Ablehnung"
+        verbose_name_plural = "Vorab-Ablehnungen"
+
+    def __str__(self):
+        return f"{self.get_category_display()} ({self.created_at:%Y-%m-%d})"
+
+
 class Master(models.Model):
     """Master: eine hochgeladene integrierte Bilddatei für genau einen Kanal."""
 

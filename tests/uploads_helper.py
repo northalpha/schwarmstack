@@ -5,9 +5,11 @@ import json
 import re
 from xml.sax.saxutils import escape
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
+from files import fits, xisf
 
-from submissions import masters
+from submissions import header, masters
 from submissions.models import Master, Submission
 
 # Kleinste Teilgröße in den Tests (conftest.py, `kleine_teile`); für kleine Dateien genau die
@@ -27,12 +29,38 @@ def new_submission(form):
     return client, Submission.objects.exclude(pk__in=before).get()
 
 
-def start(client, reference, *, channel="L", filename="m101_L.fits", size):
-    return client.post(
-        f"/submission/{reference}/master/",
-        json.dumps({"channel": channel, "filename": filename, "size": size}),
-        content_type="application/json",
-    )
+def plausible_head(channel, filename, size):
+    """Anfang einer gültigen Datei der angemeldeten Größe, wie ihn der Browser beim Start schickt.
+
+    Für Tests, deren Daten nicht gelesen werden oder die einen lügenden Browser spielen: `finish`
+    prüft die hochgeladenen Daten trotzdem (#204). Gültig ab gut 4 KB (`size`)."""
+    planes = 3 if channel == "RGB" else None
+    if filename.lower().endswith(".xisf"):
+        blob = xisf(1, 1, 3 if planes else 1)
+    else:
+        blob = fits(1, 1, planes)
+    return blob.ljust(size, b"\0")[: min(size, header.HEAD_BYTES)]
+
+
+def start(client, reference, *, channel="L", filename="m101_L.fits", size, head=None, **extra):
+    """Start wie der Uploader: Angaben und der Anfang der Datei als Multipart (#204).
+
+    Ohne `head` ein gültiger Anfang (`plausible_head`); `head=b""` lässt ihn weg."""
+    if head is None:
+        valid = isinstance(size, int) and size > 0 and isinstance(filename, str)
+        head = plausible_head(channel, filename, size) if valid else b"\0"
+    meta = {name: extra.pop(name) for name in list(extra) if name.startswith("HTTP_")}
+    fields = {"channel": channel, "filename": filename, "size": size, **extra}
+    fields = {name: value for name, value in fields.items() if value is not None}  # fehlt
+    if head != b"":
+        fields["head"] = SimpleUploadedFile("head", head)
+    return client.post(f"/submission/{reference}/master/", fields, **meta)
+
+
+def start_with_head(client, reference, data, *, head_bytes=None, **kwargs):
+    """Start mit dem echten Anfang von `data`, wie ein ehrlicher Browser."""
+    head = data[: head_bytes or header.HEAD_BYTES]
+    return start(client, reference, size=len(data), head=head, **kwargs)
 
 
 def sign(client, reference, master_id, **request):
@@ -98,9 +126,20 @@ def create(client, url):
     return _tag(response.content.decode(), "UploadId")
 
 
-def upload(client, reference, data, *, channel="L", filename="m101_L.fits"):
-    """Kompletter Ablauf wie im Browser; gibt die Antwort der Fertig-Meldung zurück."""
-    started = start(client, reference, channel=channel, filename=filename, size=len(data))
+def upload(client, reference, data, *, channel="L", filename="m101_L.fits", lying=False):
+    """Kompletter Ablauf wie im Browser; gibt die Antwort der Fertig-Meldung zurück.
+
+    `lying`: Der Browser schickt beim Start einen gültigen Anfang (`plausible_head`) statt des
+    echten, lädt aber `data` hoch. So erreicht eine schlechte Datei die Prüfung in `finish`."""
+    head = None if lying else data[: header.HEAD_BYTES]
+    started = start(
+        client, reference, channel=channel, filename=filename, size=len(data), head=head
+    )
+    if not lying and "needBytes" in started.json():  # großer XISF-Header: nachladen wie Uppy
+        head = data[: started.json()["needBytes"]]
+        started = start(
+            client, reference, channel=channel, filename=filename, size=len(data), head=head
+        )
     assert started.status_code == 201, started.content
     body = started.json()
     upload_id = create(client, body["url"])

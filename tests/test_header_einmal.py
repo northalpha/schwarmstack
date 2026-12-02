@@ -35,7 +35,8 @@ def test_abschluss_parst_den_header_einmal_fuer_pruefung_und_belichtungsangaben(
 
     assert master.state == Master.State.ACCEPTED
     assert master.total_exposure == 5715
-    assert parse_calls == [".fits"]
+    # Einmal vorab beim Start (Anfang aus dem Browser, #204), einmal beim Abschluss.
+    assert parse_calls == [".fits", ".fits"]
 
 
 def test_altbestand_liest_den_header_einmal(participant, parse_calls):
@@ -75,7 +76,7 @@ def test_unlesbarer_header_traegt_den_mangel_statt_zu_werfen():
 
 def test_uebersicht_fragt_die_regel_belichtungsangaben_aenderbar(participant, campaign):
     accepted = participant.upload(fits(keywords=DWARF))
-    rejected = participant.upload(fits(bitpix=16), channel="R")
+    rejected = participant.upload(fits(bitpix=16), channel="R", lying=True)
     submission = accepted.submission
 
     rows = {row.master.pk: row for row in uploads.overview(submission).rows}

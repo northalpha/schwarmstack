@@ -77,7 +77,7 @@ def test_master_im_upload_wird_beim_loeschen_abgebrochen(
 
 
 def test_abgelehnter_master_wird_nicht_geloescht(operator_client, participant):
-    master = participant.upload(fits(bitpix=16))
+    master = participant.upload(fits(bitpix=16), lying=True)
     assert operator_client.post(master_url(master, "loeschen")).status_code == 404
     assert Master.objects.filter(pk=master.pk).exists()
 
@@ -120,7 +120,7 @@ def test_loeschung_loescht_master_und_angaben_und_laesst_die_submission_id(
     storage_dir,
 ):
     accepted = participant.upload(fits(), filename="a.fits")
-    rejected = participant.upload(fits(bitpix=16), filename="b.fits")
+    rejected = participant.upload(fits(bitpix=16), filename="b.fits", lying=True)
     response = operator_client.post(submission_url(participant.submission, "loeschen/"))
     assert response.status_code == 302
 
@@ -154,7 +154,7 @@ def test_geloeschte_submission_laesst_sich_nicht_wieder_oeffnen(
     participant,
 ):
     operator_client.post(submission_url(participant.submission, "loeschen/"))
-    response = start(participant.client, participant.reference, size=1000)
+    response = start(participant.client, participant.reference, size=10_000)
     assert response.status_code == 400
     assert "gelöscht" in response.json()["error"]
     assert (
@@ -253,7 +253,7 @@ def test_nur_angenommene_master_lassen_sich_herunterladen(
     operator_client,
     participant,
 ):
-    master = participant.upload(fits(bitpix=16))
+    master = participant.upload(fits(bitpix=16), lying=True)
     assert operator_client.get(master_url(master, "download")).status_code == 404
 
 
@@ -297,7 +297,7 @@ def test_filter(operator_client, another):
     plain, duplicate, rejected, deleted = (another() for _ in range(4))
     plain.upload(data, channel="R")
     duplicate.upload(data, channel="G")
-    rejected.upload(fits(bitpix=16))
+    rejected.upload(fits(bitpix=16), lying=True)
     operator_client.post(submission_url(deleted.submission, "loeschen/"))
 
     assert listed(operator_client, "?kanal=R") == {plain.reference}

@@ -50,11 +50,11 @@ def bestand(campaign, valid_form, storage_dir):
     C: ohne Master. D: angenommen, dann gelöscht."""
     a_client, a = new_submission(valid_form)
     upload(a_client, a.reference, L_DATA, channel="L")
-    upload(a_client, a.reference, fits(bitpix=16), channel="R", filename="r.fits")
+    upload(a_client, a.reference, fits(bitpix=16), channel="R", filename="r.fits", lying=True)
 
     b_client, b = new_submission(valid_form)
     upload(b_client, b.reference, L_DATA, channel="L")
-    start(b_client, b.reference, size=1000)
+    start(b_client, b.reference, size=10_000)
 
     new_submission(valid_form)
 

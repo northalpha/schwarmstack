@@ -64,10 +64,12 @@
   <section>
     <h2>Ablehnungen nach Kategorie</h2>
     <table>
+      <thead><tr><th>Kategorie</th><th class="zahl">nach dem Upload</th><th class="zahl">vorab beim Start</th></tr></thead>
       {% for r in s.rejections %}
-      <tr><td>{% if r.count %}<a href="{{ r.url }}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}</td><td class="zahl">{{ r.count }}</td></tr>
+      <tr><td>{% if r.count %}<a href="{{ r.url }}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}</td><td class="zahl">{{ r.count }}</td><td class="zahl">{{ r.early }}</td></tr>
       {% endfor %}
     </table>
+    <p class="help">Vorab beim Start abgelehnte Dateien wurden nicht hochgeladen; zu ihnen gibt es keinen Master.</p>
   </section>
 
   <section>
