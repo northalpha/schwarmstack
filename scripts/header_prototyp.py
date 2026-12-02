@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from defusedxml import DefusedXmlException  # noqa: E402
 from defusedxml.ElementTree import ParseError, fromstring  # noqa: E402
 
-from submissions import validation  # noqa: E402
+from submissions import header, validation  # noqa: E402
 
 SUFFIXES = {".xisf", ".fits", ".fit", ".fts"}
 FITS_KEYWORD = "FITS-Keyword"
@@ -85,7 +85,7 @@ def _kopf(f, pfad: Path) -> bytes:
         f.seek(0)
         return f.read(n)
 
-    return validation.read_head(lesen, pfad.suffix.lower())
+    return header.read_head(lesen, pfad.suffix.lower())
 
 
 def pruefe(pfad: Path, kanal: str | None = None) -> str:
@@ -98,7 +98,9 @@ def pruefe(pfad: Path, kanal: str | None = None) -> str:
     except OSError as exc:
         return f"abgelehnt: {exc}"
     ergebnisse = [
-        validation.check(kopf, suffix=pfad.suffix.lower(), channel=k, channel_label=k, size=groesse)
+        validation.check(
+            header.parse(kopf, pfad.suffix.lower()), channel=k, channel_label=k, size=groesse
+        )
         for k in ([kanal] if kanal else ["L", "RGB"])
     ]
     if any(r.ok for r in ergebnisse):
@@ -112,7 +114,7 @@ def diagnose(pfad: Path) -> list[str]:
     with pfad.open("rb") as f:
         kopf = _kopf(f, pfad)
     zeilen = [
-        f"Dateigröße {groesse} Bytes, Uploader liest {len(kopf)} (zuerst {validation.HEAD_BYTES})"
+        f"Dateigröße {groesse} Bytes, Uploader liest {len(kopf)} (zuerst {header.HEAD_BYTES})"
     ]
     if pfad.suffix.lower() == ".xisf":
         if not kopf.startswith(b"XISF0100"):

@@ -19,7 +19,7 @@ from django.urls import get_resolver
 from files import _header, xisf
 from uploads_helper import start
 
-from submissions import access, validation
+from submissions import access, header, validation
 
 pytestmark = pytest.mark.django_db
 
@@ -343,7 +343,7 @@ def test_weder_cookie_noch_passwort_stehen_im_log(participant, operator, caplog)
 
 def _pruefe(data, suffix, channel="L"):
     return validation.check(
-        data, suffix=suffix, channel=channel, channel_label=channel, size=len(data)
+        header.parse(data, suffix), channel=channel, channel_label=channel, size=len(data)
     )
 
 
@@ -384,6 +384,8 @@ def test_fits_mit_riesigen_achsen_wird_ohne_speicherbedarf_abgelehnt():
             "END",
         ]
     )
-    result = validation.check(head, suffix=".fits", channel="L", channel_label="L", size=len(head))
+    result = validation.check(
+        header.parse(head, ".fits"), channel="L", channel_label="L", size=len(head)
+    )
     assert not result.ok
     assert result.category is validation.Category.DAMAGED

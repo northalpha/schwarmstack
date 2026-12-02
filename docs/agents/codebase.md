@@ -29,8 +29,9 @@ src/
 │   ├── uploads.py         # Übersicht der Submission-Seite: Zeilen je Master, Uploader zeigen
 │   ├── ablage.py          # Schlüsselschema im Speicher und Begleitdateien anstoßen (#154)
 │   ├── photos.py          # Equipment-Foto bereinigen: dekodieren, nur Pixel neu schreiben (#82)
-│   ├── validation.py      # Prüfung der Master (XISF/FITS-Header), Ablehnungskategorien
-│   ├── exposure.py        # Belichtungsangaben (ADR 0010)
+│   ├── header.py          # Header einmal lesen und parsen (Whitelist, ADR 0010); Grundlage für validation und exposure (#199)
+│   ├── validation.py      # Prüfung der Master auf dem gelesenen Header, Ablehnungskategorien
+│   ├── exposure.py        # Belichtungsangaben (ADR 0010): Deutung, Feld + Herkunft, Änderungen
 │   ├── access.py          # signiertes Cookie: welche Submissions gehören zu diesem Browser
 │   ├── views.py, api.py   # Seiten für Teilnehmende / JSON-API für Uppy
 │   ├── public.py          # öffentlich ohne Cookie: /zahlen.json (Community-Zahlen, ADR 0009)
