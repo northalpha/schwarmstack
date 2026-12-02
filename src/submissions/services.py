@@ -19,10 +19,18 @@ from django.utils import timezone
 from schwarmstack import notices
 from storage import StorageError, get_storage
 
-from . import ablage, belegung, exposure, masters, references, validation, window
+from . import ablage, belegung, exposure, header, masters, references, window
 from .models import Campaign, Consent, EquipmentPhoto, Master, Submission
 from .photos import CleanPhoto
-from .protokoll import PARTICIPANT, Actor, Operator, Participant, log, require_change
+from .protokoll import (
+    PARTICIPANT,
+    Actor,
+    Operator,
+    Participant,
+    change_refusal,
+    log,
+    require_change,
+)
 from .window import Action, NotAllowed
 
 logger = logging.getLogger(__name__)
@@ -598,23 +606,32 @@ def exposure_visible_to_operator(master: Master) -> bool:
     return master.state == Master.State.ACCEPTED
 
 
-def change_exposure(master: Master, data: dict, *, actor: Actor) -> None:
-    """Eine Änderung der Belichtungsangaben: einen Vorschlag übernehmen (`accept`), die
-    Bedeutung von EXPTIME festlegen (`exptime_meaning`) oder Werte von Hand ändern.
+def exposure_refusal(master: Master, actor: Actor) -> str | None:
+    """Warum `actor` die Belichtungsangaben dieses Masters jetzt nicht ändern darf, oder None.
 
-    Teilnehmende ändern, solange sie Master hochladen dürfen; danach nur noch die Betreiber, aber
-    nicht mehr nach dem endgültigen Export (`NotAllowed`). Ungültige Eingaben werfen
-    `exposure.InvalidInput`.
+    Die Regel „Belichtungsangaben änderbar“: nur angenommene Master; Teilnehmende ändern bis zum
+    Ende der Aktion, danach nur noch die Betreiber, aber nicht mehr nach dem endgültigen Export.
     """
-    require_change(actor, master.submission)
+    if reason := change_refusal(actor, master.submission):
+        return reason
     if not exposure_visible_to_operator(master):
-        raise NotAllowed("Belichtungsangaben gibt es nur für angenommene Master.")
-    if "accept" in data:
-        changed = exposure.accept(master, data["accept"])
-    elif "exptime_meaning" in data:
-        changed = exposure.choose_exptime_meaning(master, data["exptime_meaning"])
-    else:
-        changed = exposure.set_by_hand(master, data)
+        return "Belichtungsangaben gibt es nur für angenommene Master."
+    return None
+
+
+def may_change_exposure(master: Master, actor: Actor) -> bool:
+    return exposure_refusal(master, actor) is None
+
+
+def change_exposure(master: Master, data: dict, *, actor: Actor) -> None:
+    """Eine Änderung der Belichtungsangaben (`exposure.change`), gespeichert und protokolliert.
+
+    Wirft `NotAllowed`, wenn sie nicht änderbar sind (`exposure_refusal`), und
+    `exposure.InvalidInput` bei ungültigen Eingaben.
+    """
+    if reason := exposure_refusal(master, actor):
+        raise NotAllowed(reason)
+    changed = exposure.change(master, data)
     if changed:
         master.save(update_fields=changed)
     if "channel" in changed:  # die Begleitdatei nennt den Kanal
@@ -639,7 +656,8 @@ def backfill_exposure(master: Master) -> None:
     """Liest den Header eines angenommenen Masters erneut per Range Request und trägt die
     Belichtungsangaben neu. Werte mit der Herkunft `manuell` bleiben unangetastet."""
     storage = get_storage()
-    suffix = PurePosixPath(master.key).suffix
-    head = validation.read_head(lambda n: storage.read_head(master.key, n), suffix)
-    changed = exposure.apply_header(master, exposure.read(head, suffix), keep_manual=True)
+    parsed = header.read(
+        lambda n: storage.read_head(master.key, n), PurePosixPath(master.key).suffix
+    )
+    changed = exposure.apply_header(master, parsed, keep_manual=True)
     master.save(update_fields=changed)

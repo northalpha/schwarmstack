@@ -1,22 +1,26 @@
 """Belichtungsangaben eines Masters: aus dem Header lesen und fehlende Werte vorschlagen (ADR 0010).
 
-Ein reines Modul wie `validation`: Es bekommt die ersten Bytes der Datei bzw. die gespeicherten
-Werte eines Masters und kennt weder Speicher noch Datenbankabfragen.
+Ein reines Modul wie `validation`: Es bekommt den gelesenen Header (`header.Header`) bzw. die
+gespeicherten Werte eines Masters und kennt weder Speicher noch Datenbankabfragen.
 
-Gelesen wird nur eine Whitelist von Schlüsseln. Standort- und Personendaten (`SITELAT`,
-`SITELONG`, `OBSGEO-*`, `OBSERVER`) werden nicht einmal gelesen, und der Header wird nie als
-Ganzes gespeichert.
+Gelesen wird nur eine Whitelist von Schlüsseln (in `header`). Standort- und Personendaten
+(`SITELAT`, `SITELONG`, `OBSGEO-*`, `OBSERVER`) werden nicht einmal gelesen, und der Header wird
+nie als Ganzes gespeichert.
+
+Die Buchhaltung „Feld + Herkunft“ (`<feld>_source`) liegt nur hier; außen genügen
+`apply_header`, `proposal`, `change`, `sources` und `manifest_values`.
 """
 
 import enum
 import re
-import struct
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import ParseError, fromstring
 from django.db import models
+
+from .header import Format, Header
 
 TEXT_LENGTH = 100
 # Sekunden: bis 4 Nachkommastellen, unter 10^10 s (passt zu den Modellfeldern).
@@ -52,7 +56,8 @@ class Meaning(enum.Enum):
 # Siril und PixInsight fehlen bewusst, bis echte Master sie belegen (#63).
 EXPTIME_MEANING = {"DWARFLAB": Meaning.TOTAL}
 
-# Whitelist: FITS-Keyword -> XISF-Property mit derselben Bedeutung (None: keine).
+# Whitelist: FITS-Keyword -> XISF-Property mit derselben Bedeutung (None: keine). Gelesen werden
+# sie in `header` (dort steht die ganze Whitelist); hier steht, was sie bedeuten.
 _FITS_TO_XISF = {
     "EXPTIME": "Instrument:ExposureTime",
     "STACKCNT": None,
@@ -67,19 +72,20 @@ _FITS_TO_XISF = {
     "INSFLNAM": None,
 }
 _FILTER_KEYS = ("FILTER", "FILT-1", "INSFLNAM")
-_CREATOR_PROPERTY = "XISF:CreatorApplication"
+CREATOR_PROPERTY = "XISF:CreatorApplication"
 # Nur in XISF (PixInsight): Belichtung je Einzelbild (eindeutig, anders als EXPTIME) und der
 # Verlauf der Bearbeitung, aus dem die Anzahl der integrierten Bilder kommt. Beide landen in
-# `HeaderValues.keywords` unter dem Namen, der hier steht.
+# `_HeaderValues.keywords` unter dem Namen, der hier steht.
 FRAME_TIME = "Instrument:FrameExposureTime"
 HISTORY_PROPERTY = "PixInsight:ProcessingHistory"
 IMAGE_COUNT = "Integration:numberOfImages"
 _INTEGRATIONS = ("FastIntegration", "ImageIntegration")
-_XISF_PROPERTIES = {p for p in _FITS_TO_XISF.values() if p} | {
-    _CREATOR_PROPERTY,
+XISF_PROPERTIES = {p for p in _FITS_TO_XISF.values() if p} | {
+    CREATOR_PROPERTY,
     FRAME_TIME,
     HISTORY_PROPERTY,
 }
+FITS_KEYWORDS = set(_FITS_TO_XISF)
 # Diese Schlüssel werden auf Widersprüche zwischen XISF-Property und FITS-Keyword geprüft.
 _CONFLICT_KEYS = ("EXPTIME", "INSTRUME", "TELESCOP", "FILTER")
 # Zu welchen Feldern ein Widerspruch gehört; ist eines davon von Hand gesetzt, ist er erledigt.
@@ -90,13 +96,10 @@ _CONFLICT_FIELDS = {
     "FILTER": (),  # der Kanal wird beim Upload von Hand gewählt; der Widerspruch bleibt sichtbar
 }
 
-_CARD = 80
-_XISF_SIGNATURE = b"XISF0100"
-
 
 @dataclass(frozen=True)
-class HeaderValues:
-    """Die Werte der Whitelist, wie sie im Header stehen (Text), ohne Deutung."""
+class _HeaderValues:
+    """Die Werte der Belichtungsangaben aus dem Header (Text), XISF-Vorrang aufgelöst."""
 
     keywords: dict[str, str] = field(default_factory=dict)
     creators: tuple[str, ...] = ()
@@ -104,83 +107,21 @@ class HeaderValues:
     conflicts: dict[str, str] = field(default_factory=dict)
 
 
-def read(head: bytes, suffix: str) -> HeaderValues:
-    """Liest die Whitelist aus dem Anfang der Datei. Wirft nie: Ein kaputter Header ergibt
+def _values(header: Header) -> _HeaderValues:
+    """Die Whitelist der Belichtungsangaben aus dem gelesenen Header. Ein kaputter Header ergibt
     einfach keine Werte (die Prüfung hat ihn vorher schon beurteilt)."""
-    try:
-        if suffix == ".xisf":
-            return _read_xisf(head)
-        return _read_fits(head)
-    except (ParseError, DefusedXmlException, ValueError, struct.error):
-        return HeaderValues()
-
-
-# -- FITS -------------------------------------------------------------------
-
-
-def _fits_cards(head: bytes, wanted) -> dict[str, str]:
-    """Die ersten Karten mit diesen Schlüsseln aus der primären HDU, bis END."""
-    found: dict[str, str] = {}
-    for index in range(len(head) // _CARD):
-        card = head[index * _CARD : (index + 1) * _CARD].decode("ascii", "replace")
-        keyword = card[:8].strip()
-        if keyword == "END":
-            break
-        if keyword in wanted and keyword not in found and card[8:10] == "= ":
-            found[keyword] = _card_value(card[10:])
-    return found
-
-
-def _card_value(rest: str) -> str:
-    """Wert einer FITS-Karte ohne Kommentar; Text ohne Anführungszeichen."""
-    rest = rest.strip()
-    if not rest.startswith("'"):
-        return rest.split("/", 1)[0].strip()
-    value, i = [], 1
-    while i < len(rest):
-        if rest[i] == "'":
-            if rest[i + 1 : i + 2] == "'":
-                value.append("'")
-                i += 2
-                continue
-            break
-        value.append(rest[i])
-        i += 1
-    return "".join(value).strip()
-
-
-def _read_fits(head: bytes) -> HeaderValues:
-    keywords = _fits_cards(head, _FITS_TO_XISF)
+    if header.format is Format.XISF:
+        if header.defect is not None:
+            return _HeaderValues()
+        return _xisf_values(header)
+    keywords = {k: v for k, v in header.keywords.items() if k in FITS_KEYWORDS}
     creators = tuple(keywords[k] for k in ("SWCREATE", "ORIGIN") if keywords.get(k))
-    return HeaderValues(keywords=keywords, creators=creators)
+    return _HeaderValues(keywords=keywords, creators=creators)
 
 
-# -- XISF -------------------------------------------------------------------
-
-
-def _local(tag: str) -> str:
-    return tag.rsplit("}", 1)[-1]
-
-
-def _read_xisf(head: bytes) -> HeaderValues:
-    if not head.startswith(_XISF_SIGNATURE) or len(head) < 16:
-        return HeaderValues()
-    (length,) = struct.unpack("<I", head[8:12])
-    root = fromstring(head[16 : 16 + length])
-
-    fits_keywords: dict[str, str] = {}
-    properties: dict[str, str] = {}
-    for element in root.iter():
-        tag = _local(element.tag)
-        if tag == "FITSKeyword":
-            name = (element.get("name") or "").strip().upper()
-            if name in _FITS_TO_XISF and name not in fits_keywords:
-                fits_keywords[name] = _card_value(element.get("value") or "")
-        elif tag == "Property":
-            id_ = element.get("id") or ""
-            if id_ in _XISF_PROPERTIES and id_ not in properties:
-                value = element.get("value")
-                properties[id_] = (value if value is not None else element.text or "").strip()
+def _xisf_values(header: Header) -> _HeaderValues:
+    fits_keywords = {k: v for k, v in header.keywords.items() if k in FITS_KEYWORDS}
+    properties = header.properties
 
     # Die XISF-Property hat Vorrang vor dem eingebetteten FITS-Keyword.
     keywords = dict(fits_keywords)
@@ -201,13 +142,13 @@ def _read_xisf(head: bytes) -> HeaderValues:
     creators = tuple(
         value
         for value in (
-            properties.get(_CREATOR_PROPERTY),
+            properties.get(CREATOR_PROPERTY),
             fits_keywords.get("SWCREATE"),
             fits_keywords.get("ORIGIN"),
         )
         if value
     )
-    return HeaderValues(keywords=keywords, creators=creators, conflicts=conflicts)
+    return _HeaderValues(keywords=keywords, creators=creators, conflicts=conflicts)
 
 
 def _history_image_count(history: str) -> str | None:
@@ -322,7 +263,7 @@ class FromHeader:
     channel: str | None = None
 
 
-def interpret(header: HeaderValues) -> FromHeader:
+def _interpret(header: _HeaderValues) -> FromHeader:
     """Deutet die gelesenen Werte. Hier wird nichts gerechnet; das schlägt `proposal` vor."""
     keywords = header.keywords
     values: dict[str, object] = {}
@@ -365,21 +306,41 @@ def _channel_from(keywords: dict[str, str]) -> str | None:
     return channel_for_filter(name)
 
 
+# -- Feld und Herkunft im Master ------------------------------------------------
+# Jedes Feld `<name>` hat eine Herkunft in `<name>_source`. Nur diese drei Funktionen setzen die
+# Namen zusammen.
+
+
+def _source_field(name: str) -> str:
+    return f"{name}_source"
+
+
+def _source(master, name: str) -> str:
+    return getattr(master, _source_field(name))
+
+
+def _store(master, name: str, value, source: str) -> list[str]:
+    """Schreibt Wert und Herkunft (ohne zu speichern); gibt die geänderten Modellfelder zurück.
+    `None` wird in den Textspalten als `""` gespeichert."""
+    setattr(master, name, (value or "") if name in TEXTS else value)
+    setattr(master, _source_field(name), source)
+    return [name, _source_field(name)]
+
+
 def _any_manual(master, names) -> bool:
-    return any(getattr(master, f"{name}_source") == Source.MANUAL for name in names)
+    return any(_source(master, name) == Source.MANUAL for name in names)
 
 
-def apply_header(master, header: HeaderValues, *, keep_manual: bool = False) -> list[str]:
-    """Übernimmt die Werte aus dem Header in den Master (ohne zu speichern) und gibt die
-    geänderten Modellfelder zurück. Mit `keep_manual` bleiben Werte von Hand unangetastet."""
-    found = interpret(header)
+def apply_header(master, header: Header, *, keep_manual: bool = False) -> list[str]:
+    """Übernimmt die Belichtungsangaben aus dem gelesenen Header in den Master (ohne zu
+    speichern) und gibt die geänderten Modellfelder zurück. Mit `keep_manual` bleiben Werte von
+    Hand unangetastet."""
+    found = _interpret(_values(header))
     changed = []
     for name, value in found.values.items():
-        if keep_manual and getattr(master, f"{name}_source") == Source.MANUAL:
+        if keep_manual and _source(master, name) == Source.MANUAL:
             continue
-        setattr(master, name, value)
-        setattr(master, f"{name}_source", Source.HEADER)
-        changed += [name, f"{name}_source"]
+        changed += _store(master, name, value, Source.HEADER)
     master.creator = found.creator
     # Hat jemand eine der Zeiten von Hand gesetzt, ist die Frage nach EXPTIME beantwortet.
     if not (keep_manual and _any_manual(master, (PER_LIGHT, TOTAL))):
@@ -409,11 +370,6 @@ def _read(master, name: str):
     """Wert eines Felds; „kein Wert“ ist immer `None` (die Textspalten speichern dafür `""`)."""
     value = getattr(master, name)
     return (value or None) if name in TEXTS else value
-
-
-def _write(master, name: str, value) -> None:
-    """Gegenstück zu `_read`: `None` wird in den Textspalten als `""` gespeichert."""
-    setattr(master, name, (value or "") if name in TEXTS else value)
 
 
 def show(value) -> str:
@@ -520,8 +476,7 @@ def proposal(master) -> Proposal:
     """Was die Submission-Seite zu den Belichtungsangaben zeigt: Werte mit Herkunft, ein Vorschlag
     für einen fehlenden Wert, Hinweise und gegebenenfalls die Frage nach EXPTIME."""
     rows = tuple(
-        Row(name, LABELS[name], _read(master, name), getattr(master, f"{name}_source"))
-        for name in FIELDS
+        Row(name, LABELS[name], _read(master, name), _source(master, name)) for name in FIELDS
     )
     suggestion, hint = _compute(
         master.exposure_per_light, master.light_count, master.total_exposure
@@ -570,7 +525,19 @@ def parse(name: str, raw) -> object:
     raise InvalidInput("Unbekanntes Feld.")
 
 
-def set_by_hand(master, changes: dict) -> list[str]:
+def change(master, data: dict) -> list[str]:
+    """Eine Änderung der Belichtungsangaben (ohne zu speichern): einen Vorschlag übernehmen
+    (`accept`), die Bedeutung von EXPTIME festlegen (`exptime_meaning`) oder Werte von Hand
+    ändern (Feldnamen, dazu `channel`). Gibt die geänderten Modellfelder zurück; ungültige
+    Eingaben werfen `InvalidInput`."""
+    if "accept" in data:
+        return _accept(master, data["accept"])
+    if "exptime_meaning" in data:
+        return _choose_exptime_meaning(master, data["exptime_meaning"])
+    return _set_by_hand(master, data)
+
+
+def _set_by_hand(master, changes: dict) -> list[str]:
     """Übernimmt Werte von Hand (ohne zu speichern). Nur geänderte Werte werden `manuell`;
     ein geleerter Wert verliert seine Herkunft. Gibt die geänderten Modellfelder zurück."""
     parsed = {name: parse(name, raw) for name, raw in changes.items() if name in FIELDS}
@@ -578,9 +545,7 @@ def set_by_hand(master, changes: dict) -> list[str]:
     for name, value in parsed.items():
         if value == _read(master, name):
             continue
-        _write(master, name, value)
-        setattr(master, f"{name}_source", Source.MANUAL if value is not None else "")
-        changed += [name, f"{name}_source"]
+        changed += _store(master, name, value, Source.MANUAL if value is not None else "")
     return changed + _set_channel(master, changes.get("channel"))
 
 
@@ -597,7 +562,7 @@ def _set_channel(master, raw) -> list[str]:
     return ["channel", "channel_source"]
 
 
-def accept(master, name: str) -> list[str]:
+def _accept(master, name: str) -> list[str]:
     """Speichert den aktuellen Vorschlag mit der Herkunft `berechnet` (ohne zu speichern).
     `channel` übernimmt stattdessen den Kanal aus dem Header (Herkunft `header`)."""
     if name == "channel":
@@ -609,12 +574,10 @@ def accept(master, name: str) -> list[str]:
     suggestion = proposal(master).suggestion
     if suggestion is None or suggestion.field != name:
         raise InvalidInput("Dazu gibt es keinen Vorschlag mehr. Bitte lade die Seite neu.")
-    setattr(master, name, suggestion.value)
-    setattr(master, f"{name}_source", Source.COMPUTED)
-    return [name, f"{name}_source"]
+    return _store(master, name, suggestion.value, Source.COMPUTED)
 
 
-def choose_exptime_meaning(master, name: str) -> list[str]:
+def _choose_exptime_meaning(master, name: str) -> list[str]:
     """Teilnehmende legen fest, ob EXPTIME die Gesamtzeit oder die Zeit pro Light ist. Der Wert
     stammt aus dem Header; den anderen schlägt `proposal` danach vor."""
     if name not in (TOTAL, PER_LIGHT):
@@ -623,9 +586,7 @@ def choose_exptime_meaning(master, name: str) -> list[str]:
         raise InvalidInput("EXPTIME ist schon gedeutet. Bitte lade die Seite neu.")
     changed = []
     if getattr(master, name) is None:
-        setattr(master, name, master.header_exptime)
-        setattr(master, f"{name}_source", Source.HEADER)
-        changed = [name, f"{name}_source"]
+        changed = _store(master, name, master.header_exptime, Source.HEADER)
     master.header_exptime = None
     return [*changed, "header_exptime"]
 
@@ -638,10 +599,16 @@ def manifest_values(master) -> dict:
         value = _read(master, name)
         if isinstance(value, Decimal):
             value = f"{value.normalize():f}"
-        entry[name] = {
-            "value": value,
-            "source": getattr(master, f"{name}_source"),
-        }
+        entry[name] = {"value": value, "source": _source(master, name)}
     entry["creator"] = master.creator
     entry["channel_source"] = master.channel_source
     return entry
+
+
+def sources(master) -> list[tuple[str, str]]:
+    """(Bezeichnung, Herkunft) je Feld samt Kanal, für die Anzeige; ohne Herkunft „–“."""
+    names = {"channel": "Kanal", **LABELS}
+    return [
+        (label, Source(_source(master, name)).label if _source(master, name) else "–")
+        for name, label in names.items()
+    ]
