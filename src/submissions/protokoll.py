@@ -3,9 +3,10 @@
 Eigenes Modul, damit `services` und `masters` beide darauf bauen, ohne einander zu importieren.
 """
 
+import json
 from dataclasses import dataclass
 
-from django.contrib.admin.models import CHANGE, LogEntry
+from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 
@@ -59,10 +60,15 @@ def require_deletion(actor: Actor, submission: Submission) -> None:
         window.require(window.Action.PARTICIPANT_CHANGE, submission=submission)
 
 
-def log(actor: Actor, obj, message: str) -> None:
+def log(actor: Actor, obj, message: str | list, *, added: bool = False) -> None:
     """Protokolleintrag zu einer Änderung. Betreiber stehen mit ihrem Konto drin; für Teilnehmende
     gibt es einen reservierten, gesperrten Benutzer „teilnehmende“ ohne Passwort, der nicht
-    anmeldbar ist (das `LogEntry` verlangt einen Benutzer), und die Meldung nennt sie."""
+    anmeldbar ist (das `LogEntry` verlangt einen Benutzer), und die Meldung nennt sie.
+
+    `message` ist Text, oder die Liste, die Djangos Admin für ein Formular baut; `added` vermerkt
+    das Anlegen statt einer Änderung."""
+    if isinstance(message, list):
+        message = json.dumps(message)
     if isinstance(actor, Operator):
         user = actor.user
     else:
@@ -79,6 +85,6 @@ def log(actor: Actor, obj, message: str) -> None:
         content_type=ContentType.objects.get_for_model(type(obj)),
         object_id=str(obj.pk),
         object_repr=str(obj),
-        action_flag=CHANGE,
+        action_flag=ADDITION if added else CHANGE,
         change_message=message,
     )

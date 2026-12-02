@@ -3,27 +3,29 @@ from functools import wraps
 from django.conf import settings
 from django.contrib import messages
 from django.http import Http404, HttpResponsePermanentRedirect
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
-from . import access, delivery, einwilligung, masters, privacy, services, uploads, window
+from . import access, delivery, einwilligung, handlungen, masters, privacy, uploads, window
 from .forms import CreditForm, DetailsForm, PhotoForm, SubmissionForm
 from .models import Campaign, Master, Submission
-from .protokoll import PARTICIPANT
+from .protokoll import PARTICIPANT, require_change
 from .services import create_submission
 
 
 def _refused_as_unchangeable(view):
-    """Fängt `NotAllowed` aus den Operationen ab, etwa wenn die Aktion zwischen Seitenaufruf und
-    Absenden endet."""
+    """Fängt ab, wenn eine Handlung nicht geht: `NotAllowed` (etwa weil die Aktion zwischen
+    Seitenaufruf und Absenden endet) mit dem Grund als Meldung, `Gegenstandslos` (kein Foto,
+    schon erteilt, …) still zurück zur Submission-Seite."""
 
     @wraps(view)
     def wrapper(request, reference, *args, **kwargs):
         try:
             return view(request, reference, *args, **kwargs)
         except window.NotAllowed as exc:
-            submission = get_object_or_404(Submission, reference=reference)
-            return _not_changeable(request, submission, exc.reason)
+            return _not_changeable(request, access.own_submission(request, reference), exc.reason)
+        except handlungen.Gegenstandslos:
+            return redirect("submission", access.own_submission(request, reference).reference)
 
     return wrapper
 
@@ -93,7 +95,7 @@ def privacy_notice(request, version=None):
 
 @require_http_methods(["GET"])
 def submission(request, reference):
-    submission = _own_submission(request, reference)
+    submission = access.own_submission(request, reference)
     if submission.reference != reference:  # alte Submission-ID einer zusammengeführten Submission
         return redirect("submission", submission.reference)
     campaign = Campaign.current()
@@ -115,8 +117,10 @@ def submission(request, reference):
             "show_uploader": overview.show_uploader,
             "may_start": overview.may_start,
             "may_change": overview.can_change,
-            "may_revoke": einwilligung.revocable_by_participant(submission) is not None,
-            "may_grant": einwilligung.grantable_by_participant(submission),
+            "may_revoke": handlungen.WIDERRUF.erlaubt(
+                PARTICIPANT, handlungen.WIDERRUF.einwilligung_der_teilnehmenden(submission)
+            ),
+            "may_grant": handlungen.NAMENSNENNUNG_ERLAUBEN.erlaubt(PARTICIPANT, submission),
             "used": overview.used,
             "quota": overview.quota,
             "percent": overview.percent,
@@ -132,9 +136,8 @@ def submission(request, reference):
 @require_http_methods(["GET", "POST"])
 @_refused_as_unchangeable
 def change_details(request, reference):
-    submission = _own_submission(request, reference)
-    if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
-        return _not_changeable(request, submission, reason)
+    submission = access.own_submission(request, reference)
+    handlungen.ANGABEN_AENDERN.pruefen(PARTICIPANT, submission)
     initial = {
         "setup_description": submission.setup_description,
         "credit_name": submission.credit_name,
@@ -142,21 +145,14 @@ def change_details(request, reference):
     form = DetailsForm(request.POST or None, initial=initial, submission=submission)
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
-        revoke = (
-            bool(data.get("revoke_credit"))
-            and einwilligung.revocable_by_participant(submission) is not None
-        )
-        services.update_details(
+        meldung = handlungen.ANGABEN_AENDERN.ausfuehren(
+            PARTICIPANT,
             submission,
-            actor=PARTICIPANT,
             setup_description=data["setup_description"],
             credit_name=data.get("credit_name"),
-            revoke_credit=revoke,
+            revoke_credit=bool(data.get("revoke_credit")),
         )
-        if revoke:
-            messages.info(request, "Deine Einwilligung zur Namensnennung ist widerrufen.")
-        else:
-            messages.info(request, "Deine Angaben wurden geändert.")
+        messages.info(request, meldung)
         return redirect("submission", submission.reference)
     context = {"submission": submission, "form": form}
     if submission.photo is None:
@@ -168,26 +164,21 @@ def change_details(request, reference):
 @_refused_as_unchangeable
 def change_photo(request, reference):
     """Equipment-Foto hinzufügen oder ersetzen, unabhängig von den übrigen Angaben (Ticket #82)."""
-    submission = _own_submission(request, reference)
-    if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
-        return _not_changeable(request, submission, reason)
+    submission = access.own_submission(request, reference)
+    handlungen.FOTO_HINZUFUEGEN.pruefen(PARTICIPANT, submission)
     form = PhotoForm(request.POST or None, request.FILES or None, submission=submission)
     if request.method == "POST" and form.is_valid():
         try:
-            replaced = einwilligung.add_photo(
+            meldung = handlungen.FOTO_HINZUFUEGEN.ausfuehren(
+                PARTICIPANT,
                 submission,
-                form.photo,
+                photo=form.photo,
                 consent_given=form.cleaned_data.get("consent_equipment_photo", False),
             )
         except einwilligung.PhotoConsentMissing:  # die Fassung des Hinweistextes wechselte eben
             form.add_error("consent_equipment_photo", "Bitte erteile die Einwilligung erneut.")
         else:
-            messages.info(
-                request,
-                "Dein Equipment-Foto wurde ersetzt."
-                if replaced
-                else "Dein Equipment-Foto wurde gespeichert.",
-            )
+            messages.info(request, meldung)
             return redirect("submission", submission.reference)
     return render(request, "submissions/photo.html", {"submission": submission, "form": form})
 
@@ -195,25 +186,8 @@ def change_photo(request, reference):
 @require_http_methods(["GET", "POST"])
 @_refused_as_unchangeable
 def delete_photo(request, reference):
-    submission = _own_submission(request, reference)
-    if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
-        return _not_changeable(request, submission, reason)
-    if submission.photo is None:
-        return redirect("submission", submission.reference)
-    if request.method == "POST":
-        einwilligung.delete_photo(submission, actor=PARTICIPANT)
-        messages.info(request, "Dein Equipment-Foto und das Thumbnail sind gelöscht.")
-        return redirect("submission", submission.reference)
-    return _confirm(
-        request,
-        submission,
-        title="Equipment-Foto löschen",
-        question=(
-            "Das Foto und das Thumbnail werden sofort und endgültig gelöscht. Damit widerrufst "
-            "du deine Einwilligung zur Nutzung des Fotos."
-        ),
-        button="Ja, löschen",
-    )
+    submission = access.own_submission(request, reference)
+    return _rueckfrage(request, submission, handlungen.FOTO_LOESCHEN, submission)
 
 
 @require_http_methods(["GET"])
@@ -228,72 +202,38 @@ def photo_thumbnail(request, reference):
 
 
 def _serve_photo(request, reference, *, thumbnail):
-    submission = _own_submission(request, reference)
+    submission = access.own_submission(request, reference)
     return delivery.photo_response(submission, thumbnail=thumbnail)
 
 
 @require_http_methods(["GET", "POST"])
 @_refused_as_unchangeable
 def delete_submission(request, reference):
-    submission = _own_submission(request, reference)
-    if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
-        return _not_changeable(request, submission, reason)
-    if request.method == "POST":
-        services.delete_submission(submission, actor=PARTICIPANT)
-        messages.info(request, "Deine Submission wurde gelöscht.")
-        return redirect("submission", submission.reference)
-    return _confirm(
-        request,
-        submission,
-        title="Submission löschen",
-        question=services.DELETE_SUBMISSION_QUESTION,
-        button="Ja, löschen",
-    )
+    submission = access.own_submission(request, reference)
+    return _rueckfrage(request, submission, handlungen.SUBMISSION_LOESCHEN, submission)
 
 
 @require_http_methods(["GET", "POST"])
 @_refused_as_unchangeable
 def delete_master(request, reference, master_id):
-    submission = _own_submission(request, reference)
-    if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
-        return _not_changeable(request, submission, reason)
-    master = get_object_or_404(masters.deletable(submission.masters.all()), public_id=master_id)
-    if request.method == "POST":
-        masters.delete(master, actor=PARTICIPANT)
-        messages.info(request, f"Der Master {master.original_name} wurde gelöscht.")
-        return redirect("submission", submission.reference)
-    return _confirm(
-        request,
-        submission,
-        title="Master löschen",
-        question=services.delete_master_question(master),
-        details=[f"{master.get_channel_display()} · {master.original_name}"],
-        button="Ja, löschen",
-    )
+    submission = access.own_submission(request, reference)
+    master = submission.masters.filter(public_id=master_id).first()
+    if master is None:
+        require_change(PARTICIPANT, submission)  # erst der Grund (etwa Aktion beendet), dann 404
+        raise Http404
+    try:
+        return _rueckfrage(request, submission, handlungen.MASTER_LOESCHEN, master)
+    except handlungen.Gegenstandslos:
+        raise Http404 from None
 
 
 @require_http_methods(["GET", "POST"])
+@_refused_as_unchangeable
 def revoke_credit(request, reference):
     """Widerruf der Einwilligung zur Namensnennung, jederzeit (Ticket #68)."""
-    submission = _own_submission(request, reference)
-    consent = einwilligung.revocable_by_participant(submission)
-    if consent is None:
-        return redirect("submission", submission.reference)
-    if request.method == "POST":
-        einwilligung.revoke(consent, actor=PARTICIPANT)
-        messages.info(request, "Deine Einwilligung zur Namensnennung ist widerrufen.")
-        return redirect("submission", submission.reference)
-    return _confirm(
-        request,
-        submission,
-        title="Namensnennung widerrufen",
-        question=(
-            "Deine Namensnennung wird gelöscht, die Submission ist danach anonym. Deine Master "
-            "bleiben im Projekt."
-        ),
-        details=[f"Namensnennung: {submission.credit_name}"],
-        button="Ja, widerrufen",
-    )
+    submission = access.own_submission(request, reference)
+    consent = handlungen.WIDERRUF.einwilligung_der_teilnehmenden(submission)
+    return _rueckfrage(request, submission, handlungen.WIDERRUF, consent)
 
 
 @require_http_methods(["GET", "POST"])
@@ -301,15 +241,14 @@ def revoke_credit(request, reference):
 def grant_credit(request, reference):
     """Namensnennung erlauben, erstmals oder nach einem Widerruf, bis zum Ende der Aktion
     (Ticket #69)."""
-    submission = _own_submission(request, reference)
-    if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
-        return _not_changeable(request, submission, reason)
-    if submission.publishes_credit:
-        return redirect("submission", submission.reference)
+    submission = access.own_submission(request, reference)
+    handlungen.NAMENSNENNUNG_ERLAUBEN.pruefen(PARTICIPANT, submission)
     form = CreditForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        einwilligung.grant_credit(submission, form.cleaned_data["credit_name"])
-        messages.info(request, "Deine Einwilligung zur Namensnennung ist erteilt.")
+        meldung = handlungen.NAMENSNENNUNG_ERLAUBEN.ausfuehren(
+            PARTICIPANT, submission, credit_name=form.cleaned_data["credit_name"]
+        )
+        messages.info(request, meldung)
         return redirect("submission", submission.reference)
     return render(
         request,
@@ -322,13 +261,6 @@ def grant_credit(request, reference):
     )
 
 
-def _own_submission(request, reference) -> Submission:
-    if not access.may_access(request, reference):
-        raise Http404
-    submission = get_object_or_404(Submission, reference=reference)
-    return submission.merged_into or submission  # eine zusammengeführte Quelle ist nur Alias
-
-
 def _not_changeable(request, submission, reason):
     """Zurück zur Submission-Seite, wenn Teilnehmende nichts mehr ändern dürfen; sie erklärt die
     Löschung selbst, sonst sagt die Meldung den Grund."""
@@ -337,17 +269,24 @@ def _not_changeable(request, submission, reason):
     return redirect("submission", submission.reference)
 
 
-def _confirm(request, submission, *, title, question, button, details=()):
-    """Rückfrage vor dem Löschen oder dem Widerruf; Abbrechen führt zurück zur Submission-Seite."""
+def _rueckfrage(request, submission, handlung, ziel):
+    """Erst die Rückfrage, nach dem Absenden die Handlung; Abbrechen führt zurück zur
+    Submission-Seite."""
+    if request.method == "POST":
+        if meldung := handlung.ausfuehren(PARTICIPANT, ziel):
+            messages.info(request, meldung)
+        return redirect("submission", submission.reference)
+    handlung.pruefen(PARTICIPANT, ziel)
+    frage = handlung.rueckfrage(PARTICIPANT, ziel)
     return render(
         request,
         "submissions/confirm.html",
         {
             "submission": submission,
-            "title": title,
-            "question": question,
-            "details": details,
-            "button": button,
+            "title": frage.titel,
+            "question": frage.frage,
+            "details": frage.details,
+            "button": frage.knopf,
         },
     )
 
