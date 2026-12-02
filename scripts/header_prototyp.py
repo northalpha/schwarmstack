@@ -184,7 +184,9 @@ def lies(pfad: Path, kanal: str | None = None) -> Datei:
 def _erzeuger(eintraege: list[Eintrag]) -> str:
     for herkunft, schluessel in (
         (XISF_PROPERTY, "XISF:CreatorApplication"),
+        (FITS_KEYWORD, "PROGRAM"),
         (FITS_KEYWORD, "SWCREATE"),
+        (FITS_KEYWORD, "ORIGIN"),
     ):
         for e in eintraege:
             if (e.herkunft, e.schluessel) == (herkunft, schluessel) and e.wert:
