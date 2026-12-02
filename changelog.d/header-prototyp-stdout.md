@@ -1,0 +1,1 @@
+- Header-Prototyp gibt alle gelesenen Header aus: `scripts/header_prototyp.py` schreibt je Datei die Uploader-Prüfung und alle gelesenen Einträge auf stdout, zusätzlich zu `header.html` und `header.json`. Warum: Die Header lassen sich direkt im Terminal ansehen.
