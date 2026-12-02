@@ -7,7 +7,7 @@ from django.utils import timezone
 from files import fits
 from uploads_helper import finish, sign, start
 
-from submissions import services
+from submissions import protokoll, services
 from submissions.models import Consent, Master, Submission
 
 pytestmark = pytest.mark.django_db
@@ -191,9 +191,9 @@ def test_loeschung_loescht_auch_widerrufene_einwilligungen(participant, operator
     Nachweis mehr (Glossar: Widerruf; Nachweis ist allein das Manifest, ADR 0008)."""
     submission = participant.submission
     consent = submission.consents.get(kind=Consent.Kind.PUBLISH_CREDIT)
-    assert services.revoke(consent, actor=services.PARTICIPANT)
+    assert services.revoke(consent, actor=protokoll.PARTICIPANT)
     assert submission.consents.filter(revoked_at__isnull=False).exists()
 
-    services.delete_submission(submission, actor=services.Operator(operator))
+    services.delete_submission(submission, actor=protokoll.Operator(operator))
 
     assert not Consent.objects.filter(submission=submission).exists()

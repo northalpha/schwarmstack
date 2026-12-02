@@ -24,8 +24,9 @@ from schwarmstack.models import ProtocolEntry
 from schwarmstack.operator_site import site
 from storage import get_storage
 
-from . import delivery, export, exposure, services, uploads, window
+from . import belegung, delivery, export, exposure, masters, services, window
 from .models import Campaign, Consent, Master, Submission
+from .protokoll import Operator
 
 # -- Aktion --------------------------------------------------------------------
 
@@ -85,7 +86,7 @@ class CampaignForm(forms.ModelForm):
     # Ende nach Beginn prüft `Campaign.clean()`, das die ModelForm selbst aufruft.
     def clean_global_cap(self):
         global_cap = self.cleaned_data["global_cap"]
-        uploads.check_global_cap(global_cap)
+        belegung.check_global_cap(global_cap)
         return global_cap
 
 
@@ -123,7 +124,7 @@ class CampaignAdmin(admin.ModelAdmin):
 
     @admin.display(description="Belegung")
     def current_usage(self, obj):
-        return filesizeformat(uploads.usage(Master.objects.all()).total)
+        return filesizeformat(belegung.usage(Master.objects.all()).total)
 
     def changelist_view(self, request, extra_context=None):
         campaign = Campaign.current()
@@ -366,7 +367,7 @@ class MasterInline(admin.TabularInline):
                     "Belichtungsangaben",
                 )
             )
-        if master.state in services.DELETABLE and window.allowed(window.Action.OPERATOR_CORRECT):
+        if masters.is_deletable(master) and window.allowed(window.Action.OPERATOR_CORRECT):
             links.append((_master_url("delete", master), "Löschen …"))
         return format_html_join(" · ", '<a href="{}">{}</a>', links) or "–"
 
@@ -457,7 +458,7 @@ class SubmissionAdmin(admin.ModelAdmin):
                 n_duplicates=Count(
                     "masters", filter=accepted & Q(masters__duplicate_of__isnull=False)
                 ),
-                used=uploads.submission_usage(),
+                used=belegung.submission_usage(),
             )
             .prefetch_related(
                 Prefetch(
@@ -476,7 +477,7 @@ class SubmissionAdmin(admin.ModelAdmin):
             # Submission keine gültige Einwilligung zur Namensnennung hat.
             request.details_logged = services.update_details(
                 obj,
-                actor=services.Operator(request.user),
+                actor=Operator(request.user),
                 setup_description=obj.setup_description,
                 credit_name=obj.credit_name if "credit_name" in form.fields else None,
             )
@@ -641,7 +642,7 @@ class SubmissionAdmin(admin.ModelAdmin):
 
     @staticmethod
     def _actor(request):
-        return services.Operator(request.user)
+        return Operator(request.user)
 
     def _submission(self, request, pk):
         if not self.has_change_permission(request):
@@ -663,7 +664,7 @@ class SubmissionAdmin(admin.ModelAdmin):
             submission,
             title=f"Submission {submission} löschen",
             question=services.DELETE_SUBMISSION_QUESTION,
-            details=[str(m) for m in submission.masters.filter(state__in=services.DELETABLE)],
+            details=[str(m) for m in masters.deletable(submission.masters.all())],
             button="Ja, löschen",
         )
 
@@ -715,14 +716,12 @@ class SubmissionAdmin(admin.ModelAdmin):
     @method_decorator(require_http_methods(["GET", "POST"]))
     def delete_master_view(self, request, pk, master_id):
         master = self._master(request, pk, master_id)
-        if master.state not in services.DELETABLE or not window.allowed(
-            window.Action.OPERATOR_CORRECT
-        ):
+        if not masters.is_deletable(master) or not window.allowed(window.Action.OPERATOR_CORRECT):
             raise Http404
         submission = master.submission
         if request.method == "POST":
-            description = services.master_label(master)
-            services.delete_master(master, actor=self._actor(request))
+            description = masters.label(master)
+            masters.delete(master, actor=self._actor(request))
             self.message_user(request, f"Master {description} wurde gelöscht.")
             return HttpResponseRedirect(_change_url(submission.pk))
         return self._confirm(
@@ -751,7 +750,7 @@ class SubmissionAdmin(admin.ModelAdmin):
         self.log_change(
             request,
             master.submission,
-            f"Master {services.master_label(master)} heruntergeladen",
+            f"Master {masters.label(master)} heruntergeladen",
         )
         return HttpResponseRedirect(url)
 
@@ -913,7 +912,7 @@ class MasterAdmin(admin.ModelAdmin):
         # Geänderte Werte werden `manuell`; gespeichert wird über das Fachverhalten.
         changed = {name: form.cleaned_data[name] for name in form.changed_data}
         services.change_exposure(
-            Master.objects.get(pk=obj.pk), changed, actor=services.Operator(request.user)
+            Master.objects.get(pk=obj.pk), changed, actor=Operator(request.user)
         )
 
     def log_change(self, request, obj, message):

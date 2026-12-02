@@ -1,6 +1,6 @@
 from django.core.management.base import BaseCommand
 
-from submissions import uploads
+from submissions import masters
 
 
 class Command(BaseCommand):
@@ -15,6 +15,6 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, dry_run=False, **options):
-        count = uploads.abort_abandoned(dry_run=dry_run)
+        count = masters.abort_abandoned(dry_run=dry_run)
         verb = "würden abgebrochen" if dry_run else "abgebrochen"
         self.stdout.write(f"Verlassene Uploads {verb}: {count}")

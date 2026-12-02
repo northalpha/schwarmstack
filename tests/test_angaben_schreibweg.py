@@ -8,13 +8,13 @@ from django.contrib.admin.models import LogEntry
 from files import fits
 from uploads_helper import Participant
 
-from submissions import services
+from submissions import protokoll, services
 from submissions.ablage import sidecar
 from submissions.models import Consent, Submission
 
 pytestmark = pytest.mark.django_db
 
-PARTICIPANT = services.PARTICIPANT
+PARTICIPANT = protokoll.PARTICIPANT
 
 
 @pytest.fixture
@@ -82,7 +82,7 @@ def test_ohne_einwilligung_wird_ein_name_verworfen(anonymous):
 def test_betreiber_aendern_und_stehen_im_protokoll(participant, operator):
     services.update_details(
         participant.submission,
-        actor=services.Operator(operator),
+        actor=protokoll.Operator(operator),
         setup_description="Korrigiert",
         credit_name="Ada Korrigiert",
     )

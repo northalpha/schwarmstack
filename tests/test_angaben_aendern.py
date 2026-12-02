@@ -8,7 +8,7 @@ from django.contrib.admin.models import LogEntry
 from django.utils import timezone
 from files import fits
 
-from submissions import services
+from submissions import protokoll, services
 from submissions.models import Consent, Submission
 
 pytestmark = pytest.mark.django_db
@@ -71,7 +71,7 @@ def test_namensnennung_darf_mit_einwilligung_nicht_leer_sein(participant):
 def test_ohne_einwilligung_laesst_sich_keine_namensnennung_aendern(participant):
     services.revoke(
         participant.submission.consents.get(kind=Consent.Kind.PUBLISH_CREDIT),
-        actor=services.PARTICIPANT,
+        actor=protokoll.PARTICIPANT,
     )
     content = participant.client.get(change_url(participant)).content.decode()
     assert 'name="credit_name"' not in content

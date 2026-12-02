@@ -12,7 +12,7 @@ from django.utils import timezone
 from photo_files import foto
 from PIL import Image
 
-from submissions import photos, services, window
+from submissions import photos, protokoll, services, window
 from submissions.models import Campaign, Consent, EquipmentPhoto, Submission
 
 pytestmark = pytest.mark.django_db
@@ -350,7 +350,7 @@ def test_loeschen_entfernt_foto_und_thumbnail_und_vermerkt_den_widerruf(with_pho
     assert with_photo.client.get(url(with_photo, "foto/vorschau/")).status_code == 404
     eintrag = LogEntry.objects.latest("action_time")
     assert "Equipment-Foto gelöscht" in eintrag.change_message
-    assert eintrag.user.username == services.PARTICIPANT_USERNAME
+    assert eintrag.user.username == protokoll.PARTICIPANT_USERNAME
 
 
 def test_erneutes_hinzufuegen_nach_dem_loeschen_erteilt_eine_neue_einwilligung(
@@ -497,7 +497,7 @@ def test_loeschung_der_submission_entfernt_foto_thumbnail_und_einwilligung(with_
 
 
 def test_gleichzeitige_loeschung_laesst_kein_foto_zurueck(with_photo, storage_dir):
-    services.delete_submission(with_photo.submission, actor=services.PARTICIPANT)
+    services.delete_submission(with_photo.submission, actor=protokoll.PARTICIPANT)
     foto_neu = photos.clean(io.BytesIO(foto("jpeg")))
     with pytest.raises(window.NotAllowed):
         services.add_photo(with_photo.submission, foto_neu, consent_given=True)

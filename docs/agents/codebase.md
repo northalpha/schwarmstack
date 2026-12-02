@@ -16,12 +16,15 @@ src/
 ├── submissions/           # Fachmodul: Aktion, Submission, Master, Einwilligung
 │   ├── models.py
 │   ├── window.py          # Zeitfenster: Stufen der Aktion und Tabelle, was jetzt erlaubt ist (#150)
-│   ├── services.py        # Fachverhalten zur Submission: Akteur (Participant/Operator), Guard und Protokoll (#151); Zusammenführen: merge_preview, merge_submissions (#31)
+│   ├── services.py        # Fachverhalten zur Submission: Angaben, Löschung, Widerruf, Equipment-Foto; Zusammenführen: merge_preview, merge_submissions (#31)
+│   ├── protokoll.py       # Akteur (Participant/Operator), Guard je Akteur und Protokoll (#151)
+│   ├── masters.py         # Lebenszyklus eines Masters: start, sign, finish (mit Ersetzen, Dubletten, Begleitdatei), abort, delete, Aufräumen
+│   ├── belegung.py        # Belegung gegen Quote und Gesamtgrenze, aufgegebene Uploads
 │   ├── delivery.py        # Auslieferung des Equipment-Fotos für Views und Admin
 │   ├── export.py          # Export: Manifest, Download-Liste (aria2c), endgültiger Export
 │   ├── deletion.py        # Löschung nach Ablauf der Löschfrist (manage.py delete_after_export)
 │   ├── privacy.py         # Datenschutzhinweis je Fassung (templates/submissions/datenschutz/)
-│   ├── uploads.py         # Upload-Ablauf und seine Regeln (Details im Modul-Docstring)
+│   ├── uploads.py         # Übersicht der Submission-Seite: Zeilen je Master, Uploader zeigen
 │   ├── ablage.py          # Schlüsselschema im Speicher und Begleitdateien anstoßen (#154)
 │   ├── photos.py          # Equipment-Foto bereinigen: dekodieren, nur Pixel neu schreiben (#82)
 │   ├── validation.py      # Prüfung der Master (XISF/FITS-Header), Ablehnungskategorien

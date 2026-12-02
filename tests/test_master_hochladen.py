@@ -7,7 +7,7 @@ import pytest
 from django.test import Client
 from uploads_helper import PART_SIZE, create, finish, send_parts, sign, start, upload
 
-from submissions import uploads
+from submissions import masters
 from submissions.models import Master, Submission
 
 pytestmark = pytest.mark.django_db
@@ -203,7 +203,7 @@ def test_unzulaessige_anfragen_werden_nicht_signiert(client, reference, request_
 def test_hoechste_teilnummer_folgt_aus_der_angemeldeten_groesse(
     echte_teilgroesse, groesse, hoechste
 ):
-    assert uploads.max_part_number(groesse) == hoechste
+    assert masters.max_part_number(groesse) == hoechste
 
 
 @pytest.mark.parametrize(
@@ -216,7 +216,7 @@ def test_hoechste_teilnummer_folgt_aus_der_angemeldeten_groesse(
 )
 def test_teilgroesse_folgt_aus_der_angemeldeten_groesse(echte_teilgroesse, groesse, teil):
     """Dieselbe Rechnung wie Uppy (`getChunkSize` in upload.js), #166."""
-    assert uploads.part_size(groesse) == teil
+    assert masters.part_size(groesse) == teil
 
 
 @pytest.mark.parametrize(
@@ -230,14 +230,14 @@ def test_teilgroesse_folgt_aus_der_angemeldeten_groesse(echte_teilgroesse, groes
     ],
 )
 def test_laenge_jedes_teils(echte_teilgroesse, groesse, nummer, laenge):
-    assert uploads.part_length(groesse, nummer) == laenge
+    assert masters.part_length(groesse, nummer) == laenge
 
 
 def test_teil_mit_falscher_laenge_wird_abgelehnt(client, reference):
     """Die Länge steht im signierten Link; der Speicher lehnt jede andere ab (#166)."""
     body = start(client, reference, size=len(DATA)).json()
     upload_id = create(client, body["url"])
-    teil = uploads.part_size(len(DATA))
+    teil = masters.part_size(len(DATA))
     letzter = -(-len(DATA) // teil)
 
     def put(number, length):
@@ -257,8 +257,8 @@ def test_teil_mit_falscher_laenge_wird_abgelehnt(client, reference):
 
 def test_uploader_bekommt_die_teilgroesse_vom_server(client, reference):
     content = client.get(f"/submission/{reference}/").content.decode()
-    assert f'data-min-part-size="{uploads.MIN_PART_SIZE}"' in content
-    assert f'data-max-parts="{uploads.MAX_PARTS}"' in content
+    assert f'data-min-part-size="{masters.MIN_PART_SIZE}"' in content
+    assert f'data-max-parts="{masters.MAX_PARTS}"' in content
 
 
 def test_teilnummer_ueber_der_angemeldeten_groesse_wird_nicht_signiert(

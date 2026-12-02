@@ -6,9 +6,10 @@ from django.http import Http404, HttpResponsePermanentRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
-from . import access, delivery, privacy, services, uploads, window
+from . import access, delivery, masters, privacy, services, uploads, window
 from .forms import CreditForm, DetailsForm, PhotoForm, SubmissionForm
 from .models import Campaign, Master, Submission
+from .protokoll import PARTICIPANT
 from .services import create_submission
 
 
@@ -120,8 +121,8 @@ def submission(request, reference):
             "quota": overview.quota,
             "percent": overview.percent,
             "max_master_size": campaign.max_master_size if campaign else 0,
-            "min_part_size": uploads.MIN_PART_SIZE,
-            "max_parts": uploads.MAX_PARTS,
+            "min_part_size": masters.MIN_PART_SIZE,
+            "max_parts": masters.MAX_PARTS,
             "channels": Master.Channel.choices,
             "privacy_version": settings.CONSENT_TEXT_VERSION,
         },
@@ -147,7 +148,7 @@ def change_details(request, reference):
         )
         services.update_details(
             submission,
-            actor=services.PARTICIPANT,
+            actor=PARTICIPANT,
             setup_description=data["setup_description"],
             credit_name=data.get("credit_name"),
             revoke_credit=revoke,
@@ -200,7 +201,7 @@ def delete_photo(request, reference):
     if submission.photo is None:
         return redirect("submission", submission.reference)
     if request.method == "POST":
-        services.delete_photo(submission, actor=services.PARTICIPANT)
+        services.delete_photo(submission, actor=PARTICIPANT)
         messages.info(request, "Dein Equipment-Foto und das Thumbnail sind gelöscht.")
         return redirect("submission", submission.reference)
     return _confirm(
@@ -238,7 +239,7 @@ def delete_submission(request, reference):
     if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
         return _not_changeable(request, submission, reason)
     if request.method == "POST":
-        services.delete_submission(submission, actor=services.PARTICIPANT)
+        services.delete_submission(submission, actor=PARTICIPANT)
         messages.info(request, "Deine Submission wurde gelöscht.")
         return redirect("submission", submission.reference)
     return _confirm(
@@ -256,11 +257,9 @@ def delete_master(request, reference, master_id):
     submission = _own_submission(request, reference)
     if reason := window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission):
         return _not_changeable(request, submission, reason)
-    master = get_object_or_404(
-        Master, submission=submission, public_id=master_id, state__in=services.DELETABLE
-    )
+    master = get_object_or_404(masters.deletable(submission.masters.all()), public_id=master_id)
     if request.method == "POST":
-        services.delete_master(master, actor=services.PARTICIPANT)
+        masters.delete(master, actor=PARTICIPANT)
         messages.info(request, f"Der Master {master.original_name} wurde gelöscht.")
         return redirect("submission", submission.reference)
     return _confirm(
@@ -281,7 +280,7 @@ def revoke_credit(request, reference):
     if consent is None:
         return redirect("submission", submission.reference)
     if request.method == "POST":
-        services.revoke(consent, actor=services.PARTICIPANT)
+        services.revoke(consent, actor=PARTICIPANT)
         messages.info(request, "Deine Einwilligung zur Namensnennung ist widerrufen.")
         return redirect("submission", submission.reference)
     return _confirm(

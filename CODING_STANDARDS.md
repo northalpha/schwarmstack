@@ -37,9 +37,10 @@ grün ist, wird im Review nicht wiederholt.
 
 ## Wo Fachverhalten liegt
 
-- Regeln zur Submission (anlegen, Master löschen, Löschung, Widerruf) liegen in
-  `src/submissions/services.py`, Regeln zum Upload (Quote, Gesamtgrenze, Zeitfenster,
-  Dubletten) in `src/submissions/uploads.py`. Views, API und Admin rufen sie auf und entscheiden
+- Regeln zur Submission (anlegen, Angaben, Löschung, Widerruf, Zusammenführen) liegen in
+  `src/submissions/services.py`, der Lebenszyklus eines Masters (Upload, Ersetzen, Dubletten,
+  Löschen) in `src/submissions/masters.py`, die Belegung (Quote, Gesamtgrenze) in
+  `src/submissions/belegung.py`. Views, API und Admin rufen sie auf und entscheiden
   selbst nichts Fachliches; eine Regel, die in einer View oder im Admin neu entsteht, ist ein
   Befund. Schreibzugriffe dort fängt `tests/test_fachregeln_ort.py`; im Review bleiben
   Bedingungen („darf das jetzt?“), die dort stehen, obwohl sie Fachverhalten sind.

@@ -7,7 +7,7 @@ from admin_helper import ADMIN, log_messages
 from django.utils import timezone
 from files import fits, xisf
 
-from submissions import exposure, services
+from submissions import exposure, protokoll, services
 from submissions.models import Campaign, Consent
 
 pytestmark = pytest.mark.django_db
@@ -75,7 +75,7 @@ def test_manifest_enthaelt_alle_einwilligungen_mit_textversion_und_widerruf(
     operator_client, participant, campaign, settings
 ):
     publish = participant.submission.consents.get(kind=Consent.Kind.PUBLISH_CREDIT)
-    services.revoke(publish, actor=services.PARTICIPANT)
+    services.revoke(publish, actor=protokoll.PARTICIPANT)
     entry = by_reference(manifest(operator_client, campaign))[participant.reference]
 
     consents = {c["kind"]: c for c in entry["consents"]}
@@ -122,7 +122,7 @@ def test_geloeschte_submission_nur_mit_submission_id_und_zeitpunkt(
     participant.upload(fits())
     from submissions import services
 
-    services.delete_submission(participant.submission, actor=services.PARTICIPANT)
+    services.delete_submission(participant.submission, actor=protokoll.PARTICIPANT)
     entry = by_reference(manifest(operator_client, campaign))[participant.reference]
     assert entry.keys() == {"reference", "deleted_at", "amended_at"}
     assert entry["deleted_at"]

@@ -8,7 +8,7 @@ from django.utils import timezone
 from files import fits
 from uploads_helper import Participant
 
-from submissions import services, window
+from submissions import protokoll, services, window
 from submissions.models import Consent, Submission
 
 pytestmark = pytest.mark.django_db
@@ -116,5 +116,5 @@ def test_widerruf_nach_loeschung_in_einem_anderen_tab_aendert_nichts(participant
     """Rückfrage offen, in einem anderen Tab gelöscht: Der Widerruf läuft ins Leere, ohne Fehler."""
     consent = credit_consent(participant)
     participant.client.post(f"/submission/{participant.reference}/loeschen/")
-    assert not services.revoke(consent, actor=services.PARTICIPANT)
+    assert not services.revoke(consent, actor=protokoll.PARTICIPANT)
     assert Submission.objects.get(pk=participant.submission.pk).is_deleted

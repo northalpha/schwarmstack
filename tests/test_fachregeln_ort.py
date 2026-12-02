@@ -1,4 +1,4 @@
-"""Views, API und Admin schreiben nichts selbst: Schreibzugriffe liegen in services/uploads.
+"""Views, API und Admin schreiben nichts selbst: Schreibzugriffe liegen in services/masters.
 
 Mechanischer Teil der Regel „Wo Fachverhalten liegt“ in CODING_STANDARDS.md. Ob eine
 Bedingung („darf das jetzt?“) Fachverhalten ist, bleibt ein Urteil im Review.
@@ -21,6 +21,8 @@ SCHREIBEND = {
     "bulk_create",
     "bulk_update",
 }
+# Fachmodule: `masters.delete(…)` ist ein Aufruf der Regel, kein Schreibzugriff der Oberfläche.
+FACHMODULE = {"services", "masters"}
 # (Datei, Zeile) mit begründeter Ausnahme; leer lassen, solange es geht.
 AUSNAHMEN: set[tuple[str, int]] = set()
 
@@ -34,9 +36,10 @@ def test_oberflaechen_schreiben_nicht_selbst(datei):
         if isinstance(knoten, ast.Call)
         and isinstance(knoten.func, ast.Attribute)
         and knoten.func.attr in SCHREIBEND
+        and not (isinstance(knoten.func.value, ast.Name) and knoten.func.value.id in FACHMODULE)
         and (datei, knoten.lineno) not in AUSNAHMEN
     ]
     assert not treffer, (
-        "Schreibzugriff in der Oberfläche; die Regel gehört nach services.py oder uploads.py "
+        "Schreibzugriff in der Oberfläche; die Regel gehört nach services.py oder masters.py "
         "(CODING_STANDARDS.md, „Wo Fachverhalten liegt“): " + ", ".join(treffer)
     )

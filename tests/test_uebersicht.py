@@ -7,7 +7,7 @@ from django.utils import timezone
 from files import fits
 from uploads_helper import start, upload
 
-from submissions import uploads
+from submissions import belegung, uploads
 from submissions.models import Master, Submission
 
 pytestmark = pytest.mark.django_db
@@ -33,7 +33,7 @@ def _row():
 
 def _make_stale(master):
     Master.objects.filter(pk=master.pk).update(
-        created_at=timezone.now() - uploads.STALE_AFTER - timedelta(minutes=1)
+        created_at=timezone.now() - belegung.STALE_AFTER - timedelta(minutes=1)
     )
 
 
@@ -41,14 +41,14 @@ def test_belegung_zaehlt_aufgegebene_uploads_ohne_aufraeumen_nicht(reference):
     _make_stale(_uploading())
     live = _uploading(size=2 * MIB)
     assert Master.objects.get(pk=live.pk).state == Master.State.UPLOADING
-    assert uploads.usage(Master.objects.all()) == (0, 2 * MIB)
+    assert belegung.usage(Master.objects.all()) == (0, 2 * MIB)
     assert uploads.overview(Submission.objects.get()).used == 2 * MIB
     assert Master.objects.filter(state=Master.State.UPLOADING).count() == 2  # nicht geräumt
 
 
 def test_belegung_je_submission_zaehlt_aufgegebene_nicht(reference):
     _make_stale(_uploading())
-    assert Submission.objects.annotate(used=uploads.submission_usage()).get().used == 0
+    assert Submission.objects.annotate(used=belegung.submission_usage()).get().used == 0
 
 
 def test_aufgegebener_upload_steht_nicht_in_der_uebersicht(reference):

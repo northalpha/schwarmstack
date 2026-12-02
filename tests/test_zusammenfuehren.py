@@ -6,7 +6,7 @@ import pytest
 from admin_helper import log_messages
 from files import fits
 
-from submissions import services
+from submissions import protokoll, services
 from submissions.models import Master, Submission
 
 pytestmark = pytest.mark.django_db
@@ -14,7 +14,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def operator_actor(operator):
-    return services.Operator(operator)
+    return protokoll.Operator(operator)
 
 
 @pytest.fixture
@@ -116,7 +116,7 @@ def test_nach_dem_endgueltigen_export_nicht_mehr(zwei, operator_actor, campaign)
 def test_teilnehmende_duerfen_nicht_zusammenfuehren(zwei):
     ziel, quelle = zwei
     with pytest.raises(ValueError):
-        services.merge_submissions(ziel.submission, quelle.submission, actor=services.PARTICIPANT)
+        services.merge_submissions(ziel.submission, quelle.submission, actor=protokoll.PARTICIPANT)
 
 
 def test_aliase_der_quelle_zeigen_danach_aufs_ziel(zwei, another, operator_actor):
