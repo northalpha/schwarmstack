@@ -99,9 +99,9 @@ def test_dieselbe_datei_in_derselben_submission_wird_abgelehnt(client, reference
 
 
 def test_abgelehnte_datei_zaehlt_nicht_als_vorhanden(client, reference):
-    bad = fits(bitpix=16)
+    bad = fits(bitpix=8)
     upload(client, reference, bad, lying=True)
-    assert upload(client, reference, bad, lying=True).json()["reason"].startswith("Kein 32-Bit")
+    assert upload(client, reference, bad, lying=True).json()["reason"].startswith("Weder 32-Bit")
 
 
 def test_dieselbe_datei_in_anderer_submission_ist_eine_dublette(

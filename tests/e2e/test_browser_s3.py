@@ -206,7 +206,7 @@ def test_falsche_datei_wird_schon_beim_start_abgelehnt(
     """Der Uploader schickt den Anfang der Datei mit dem Start; der Server lehnt ab, bevor etwas
     hochgeladen wird, mit dem gewohnten Grund (#204). Solange er prüft: „Prüfe Header …“."""
     path = tmp_path / "m101_L.fits"
-    path.write_bytes(fits(width=2000, height=1500, bitpix=16))
+    path.write_bytes(fits(width=2000, height=1500, bitpix=8))
 
     page = browser.new_page()
     errors = []
@@ -232,9 +232,11 @@ def test_falsche_datei_wird_schon_beim_start_abgelehnt(
     held[0].continue_()
     page.unroute_all(behavior="ignoreErrors")
 
-    page.locator(".queue .status:has-text('Kein 32-Bit-Gleitkomma (BITPIX = 16).')").wait_for()
+    page.locator(
+        ".queue .status:has-text('Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl (BITPIX = 8).')"
+    ).wait_for()
     assert b'name="head"' in body
-    assert len(body) < 1024**2 + 2048  # nur der Anfang, nicht die 12 MB
+    assert len(body) < 1024**2 + 2048  # nur der Anfang, nicht die 3 MB
     assert not Master.objects.exists()
     assert errors == []
     assert verstoesse == []

@@ -5,7 +5,7 @@
 
 # Schwarmstack
 
-An upload service for community astrophotography projects: many participants shoot the same object and upload their finished masters (XISF or FITS, 32-bit). The operators combine them into one image. Participants need no account.
+An upload service for community astrophotography projects: many participants shoot the same object and upload their finished masters (XISF or FITS, 32-bit float or 16-bit integer). The operators combine them into one image. Participants need no account.
 
 **Status:** version 0.x, ahead of the first public release (v0.2.0). Schwarmstack is built for a project of the DZVF community (a German astrophotography group). You can run it for your own project, but there is no support promise, and until 1.0 things may change between versions; the changelog says what. The interface and most of the documentation are in German.
 
@@ -14,7 +14,7 @@ An upload service for community astrophotography projects: many participants sho
 ## What it does
 
 - Participation without an account, uploads of large files in parts, straight into S3-compatible storage (not through the app server), with pause and resume.
-- Every master is checked on arrival (format, 32-bit float, planes for the channel, complete, size, duplicate). A rejected file gets a reason.
+- Every master is checked on arrival (format, sample format (32-bit float or 16-bit integer), planes for the channel, complete, size, duplicate). A rejected file gets a reason.
 - Optional credit by name, revocable at any time; an optional equipment photo with its metadata stripped.
 - For operators: one campaign per installation, quotas, an admin with statistics, export manifest and download list, deletion period after the final export.
 

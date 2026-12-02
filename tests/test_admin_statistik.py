@@ -31,9 +31,9 @@ def bestand(campaign, valid_form, settings, tmp_path, operator_client):
 
     b_client, b = new_submission(valid_form)
     upload(b_client, b.reference, L_DATA, channel="L")
-    upload(b_client, b.reference, fits(bitpix=16), channel="R", filename="r.fits", lying=True)
+    upload(b_client, b.reference, fits(bitpix=8), channel="R", filename="r.fits", lying=True)
     upload(b_client, b.reference, fits(), channel="RGB", filename="rgb.fits", lying=True)
-    start_with_head(b_client, b.reference, fits(bitpix=16), channel="G")  # vorab abgelehnt
+    start_with_head(b_client, b.reference, fits(bitpix=8), channel="G")  # vorab abgelehnt
     start_with_head(b_client, b.reference, xisf(), filename="falsch.fits")  # vorab abgelehnt
 
     c_client, c = new_submission(valid_form)
@@ -122,11 +122,11 @@ def test_dubletten(operator_client, bestand):
 def test_ablehnungen_nach_kategorie_mit_link_zur_liste(operator_client, bestand):
     response, s = statistik(operator_client)
     counts = {r.label: r.count for r in s.rejections}
-    assert counts["kein 32-Bit-Gleitkomma"] == 1
+    assert counts["falsches Zahlenformat"] == 1
     assert counts["falsche Ebenen für den Kanal"] == 1
     assert counts["falsches Format"] == 0
 
-    link = next(r.url for r in s.rejections if r.label == "kein 32-Bit-Gleitkomma")
+    link = next(r.url for r in s.rejections if r.label == "falsches Zahlenformat")
     assert link in response.content.decode().replace("&amp;", "&")
     listed = operator_client.get(link).context["cl"].result_list
     assert [m.original_name for m in listed] == ["r.fits"]
@@ -136,11 +136,11 @@ def test_vorab_abgelehnte_als_eigene_zahl_je_kategorie(operator_client, bestand)
     """Beim Start abgelehnte Dateien haben keinen Master; sie zählen getrennt (#204)."""
     response, s = statistik(operator_client)
     early = {r.label: r.early for r in s.rejections}
-    assert early["kein 32-Bit-Gleitkomma"] == 1
+    assert early["falsches Zahlenformat"] == 1
     assert early["falsches Format"] == 1
     assert early["falsche Ebenen für den Kanal"] == 0
     counts = {r.label: r.count for r in s.rejections}
-    assert counts["kein 32-Bit-Gleitkomma"] == 1
+    assert counts["falsches Zahlenformat"] == 1
     assert "vorab beim Start" in response.content.decode()
 
 

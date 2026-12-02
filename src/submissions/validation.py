@@ -15,7 +15,7 @@ class Category(enum.StrEnum):
     """Feste Kategorie einer Ablehnung, nach der die Statistik zählt. Der Grund bleibt Text."""
 
     FORMAT = "format"
-    FLOAT32 = "float32"
+    SAMPLE_FORMAT = "float32"  # Wert aus der Zeit, als nur 32-Bit-Gleitkomma galt (#210)
     PLANES = "planes"
     DAMAGED = "damaged"
     SIZE = "size"
@@ -28,7 +28,7 @@ class Category(enum.StrEnum):
 
 _LABELS = {
     Category.FORMAT: "falsches Format",
-    Category.FLOAT32: "kein 32-Bit-Gleitkomma",
+    Category.SAMPLE_FORMAT: "falsches Zahlenformat",
     Category.PLANES: "falsche Ebenen für den Kanal",
     Category.DAMAGED: "beschädigt oder unvollständig",
     Category.SIZE: "Größe weicht ab",
@@ -60,7 +60,8 @@ _DEFECT_CATEGORY = {Problem.FORMAT: Category.FORMAT, Problem.DAMAGED: Category.D
 
 
 def check(header: Header, *, channel: str, channel_label: str, size: int) -> Result:
-    """Prüft Format, 32-Bit-Gleitkomma und Form passend zum Kanal."""
+    """Prüft Format, Zahlenformat (32-Bit-Gleitkomma oder 16-Bit-Ganzzahl) und Form passend zum
+    Kanal."""
     try:
         if size == 0:
             raise _Rejected(Category.DAMAGED, "Die Datei ist leer.")
@@ -89,7 +90,14 @@ def _planes_fit_channel(planes: int, channel: str, label: str) -> None:
         )
 
 
+# Angenommen werden 32-Bit-Gleitkomma und 16-Bit-Ganzzahl, etwa native Master aus der
+# DwarfLab-App (#210).
+_SAMPLE_FORMAT_REASON = "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl"
+
+
 # -- FITS -------------------------------------------------------------------
+
+_BYTES_PER_SAMPLE = {-32: 4, 16: 2}  # BITPIX -> Bytes je Wert
 
 
 def _fits(header: Header) -> tuple[int, int]:
@@ -99,9 +107,10 @@ def _fits(header: Header) -> tuple[int, int]:
         raise _Rejected(Category.FORMAT, "Keine standardkonforme FITS-Datei (SIMPLE ist nicht T).")
 
     bitpix = _int(cards.get("BITPIX"))
-    if bitpix != -32:
+    if bitpix not in _BYTES_PER_SAMPLE:
         raise _Rejected(
-            Category.FLOAT32, f"Kein 32-Bit-Gleitkomma (BITPIX = {cards.get('BITPIX', 'fehlt')})."
+            Category.SAMPLE_FORMAT,
+            f"{_SAMPLE_FORMAT_REASON} (BITPIX = {cards.get('BITPIX', 'fehlt')}).",
         )
     naxis = _int(cards.get("NAXIS"))
     if naxis not in (2, 3):
@@ -113,7 +122,7 @@ def _fits(header: Header) -> tuple[int, int]:
         raise _Rejected(Category.DAMAGED, DAMAGED_REASON)
 
     planes = axes[2] if naxis == 3 else 1
-    return planes, header.length + prod(axes) * 4
+    return planes, header.length + prod(axes) * _BYTES_PER_SAMPLE[bitpix]
 
 
 def _int(value: str | None) -> int | None:
@@ -131,8 +140,8 @@ def _xisf(header: Header) -> tuple[int, int]:
     if image is None:
         raise _Rejected(Category.DAMAGED, DAMAGED_REASON)
     sample = image.get("sampleFormat", "fehlt")
-    if sample != "Float32":
-        raise _Rejected(Category.FLOAT32, f"Kein 32-Bit-Gleitkomma (sampleFormat {sample}).")
+    if sample not in ("Float32", "UInt16"):
+        raise _Rejected(Category.SAMPLE_FORMAT, f"{_SAMPLE_FORMAT_REASON} (sampleFormat {sample}).")
     try:
         geometry = [int(n) for n in image.get("geometry", "").split(":")]
     except ValueError as exc:

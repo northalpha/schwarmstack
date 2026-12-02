@@ -73,7 +73,7 @@ def xisf(width=4, height=3, channels=1, *, sample="Float32", truncate=0, signatu
     `properties` (im <Image>) und `metadata` (im <Metadata>): (id, Typ, Wert).
     """
     color = "RGB" if channels == 3 else "Gray"
-    data_length = width * height * channels * 4
+    data_length = width * height * channels * {"UInt16": 2, "Float64": 8}.get(sample, 4)
     if xml is None:
         inner = "".join(
             f"<FITSKeyword name={quoteattr(n)} value={quoteattr(v)} comment={quoteattr(c)}/>"
