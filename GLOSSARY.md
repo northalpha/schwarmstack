@@ -80,6 +80,10 @@ _Avoid_: Dateiverwaltung, Storage-Layer
 Die automatische Kontrolle eines Masters nach dem Hochladen auf Format, Zahlenformat (32-Bit-Gleitkomma oder 16-Bit-Ganzzahl) und Form. Ein Master, der sie nicht besteht, wird abgelehnt und gelöscht. Maßgeblich ist die Prüfung nach dem Hochladen; dieselben Regeln laufen vorher schon als Vorab-Prüfung.
 _Avoid_: Validierung, Check
 
+**Zahlenformat** (`Category.SAMPLE_FORMAT`, Ticket #210):
+Wie die Pixelwerte eines Masters gespeichert sind. Angenommen werden 32-Bit-Gleitkomma und 16-Bit-Ganzzahl (FITS `BITPIX` -32 oder 16, XISF `sampleFormat` Float32 oder UInt16), etwa native Master aus der DwarfLab-App. Eine Ablehnung deswegen zählt als „falsches Zahlenformat“.
+_Avoid_: Bittiefe, Datentyp
+
 **Vorab-Prüfung** (`masters.start`, Ticket #204):
 Die Prüfung auf dem Anfang der Datei, den der Browser beim Start eines Uploads mitschickt, auch beim Ersetzen. Fällt eine Datei durch, startet ihr Upload gar nicht: kein Master, keine Reservierung, derselbe Grund wie nach dem Hochladen. Sie ist Komfort; der Browser kann einen anderen Anfang schicken, als er hochlädt.
 _Avoid_: Vorprüfung, Pre-Check

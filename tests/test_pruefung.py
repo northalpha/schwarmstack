@@ -35,7 +35,8 @@ def objects(storage_dir):
 
 # Kategorien der Ablehnung, wie sie die Statistik zählt (Ticket #29)
 FORMAT = "falsches Format"
-FLOAT = "falsches Zahlenformat"
+ZAHLENFORMAT = "falsches Zahlenformat"
+WEDER = "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl"
 PLANES = "falsche Ebenen für den Kanal"
 DAMAGED = "beschädigt oder unvollständig"
 
@@ -48,6 +49,7 @@ GUELTIG = [
     ("FITS 16 Bit Ganzzahl (z. B. DwarfLab)", "L", "m.fits", fits(bitpix=16)),
     ("FITS RGB 16 Bit Ganzzahl", "RGB", "m.fits", fits(planes=3, bitpix=16)),
     ("XISF UInt16", "L", "m.xisf", xisf(sample="UInt16")),
+    ("XISF RGB UInt16", "RGB", "m.xisf", xisf(channels=3, sample="UInt16")),
 ]
 
 
@@ -69,24 +71,24 @@ ABGELEHNT = [
         "L",
         "m.fits",
         fits(bitpix=8),
-        "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl",
-        FLOAT,
+        WEDER,
+        ZAHLENFORMAT,
     ),
     (
         "FITS 64 Bit",
         "L",
         "m.fits",
         fits(bitpix=-64),
-        "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl",
-        FLOAT,
+        WEDER,
+        ZAHLENFORMAT,
     ),
     (
         "FITS 32 Bit Ganzzahl",
         "L",
         "m.fits",
         fits(bitpix=32),
-        "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl",
-        FLOAT,
+        WEDER,
+        ZAHLENFORMAT,
     ),
     ("FITS RGB mit einer Ebene", "RGB", "m.fits", fits(), "Kanal RGB", PLANES),
     ("FITS RGB mit NAXIS3=1", "RGB", "m.fits", fits(planes=1), "Kanal RGB", PLANES),
@@ -100,16 +102,16 @@ ABGELEHNT = [
         "L",
         "m.xisf",
         xisf(sample="UInt32"),
-        "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl",
-        FLOAT,
+        WEDER,
+        ZAHLENFORMAT,
     ),
     (
         "XISF Float64",
         "L",
         "m.xisf",
         xisf(sample="Float64"),
-        "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl",
-        FLOAT,
+        WEDER,
+        ZAHLENFORMAT,
     ),
     ("XISF RGB mit einer Ebene", "RGB", "m.xisf", xisf(), "Kanal RGB", PLANES),
     ("XISF mono mit drei Ebenen", "B", "m.xisf", xisf(channels=3), "eine Ebene", PLANES),
@@ -194,7 +196,7 @@ def test_grund_steht_auf_der_submission_seite(client, reference):
     content = client.get(f"/submission/{reference}/").content.decode()
     assert "m101_8bit.fits" in content
     assert "abgelehnt" in content
-    assert "32-Bit-Gleitkomma" in content
+    assert "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl (BITPIX = 8)." in content
 
 
 def test_abgelehnter_master_kann_nicht_mehr_signiert_werden(client, reference):
