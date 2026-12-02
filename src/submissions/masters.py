@@ -78,6 +78,22 @@ def deletable(masters):
     return masters.filter(state__in=_DELETABLE)
 
 
+def replaceable(masters):
+    """Die Master aus `masters`, die sich ersetzen lassen (unabhängig vom Zeitfenster): angenommen
+    und ohne laufenden Ersatz-Upload. Ein zweiter Ersatz würde dieselbe Differenz noch einmal
+    gutschreiben (#65)."""
+    return masters.filter(state=Master.State.ACCEPTED).exclude(
+        pk__in=belegung.live_uploads(Master.objects.filter(replaces__isnull=False)).values(
+            "replaces"
+        )
+    )
+
+
+def is_replaceable(master: Master) -> bool:
+    """Ob sich der Master ersetzen lässt (wie `replaceable`)."""
+    return replaceable(Master.objects.filter(pk=master.pk)).exists()
+
+
 # -- Upload --------------------------------------------------------------------
 
 
@@ -124,8 +140,7 @@ def _replaced_master(submission: Submission, replaces) -> Master:
     )
     if master is None:
         raise UploadError("Der Master, den du ersetzen willst, ist nicht (mehr) vorhanden.")
-    # Ein zweiter Ersatz würde dieselbe Differenz noch einmal gutschreiben.
-    if belegung.live_uploads(master.replacements.all()).exists():
+    if not is_replaceable(master):
         raise UploadError("Für diesen Master läuft schon ein Ersatz-Upload.")
     return master
 

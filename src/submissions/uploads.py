@@ -1,7 +1,8 @@
 """Übersicht einer Submission für Seite und API: Belegung gegen die Quote, je Master eine Zeile
 mit den fertigen Urteilen, und ob der Uploader erscheint.
 
-Die Regeln dahinter liegen in `masters` (Lebenszyklus), `belegung` und `window`; hier werden sie
+Die Regeln dahinter liegen in `masters` (Lebenszyklus), `belegung`, `window` und `services`
+(Belichtungsangaben änderbar); hier werden sie
 nur für die Anzeige zusammengetragen.
 """
 
@@ -46,7 +47,7 @@ class MasterRow:
     can_resume: bool  # abbrechbar und der Multipart-Upload im Speicher ist schon angelegt
     can_delete: bool  # angenommener Master, den Teilnehmende löschen dürfen
     can_edit_exposure: bool
-    can_replace: bool  # angenommener Master, den Teilnehmende durch eine neue Datei ersetzen dürfen
+    can_replace: bool  # Master, den Teilnehmende jetzt durch eine neue Datei ersetzen dürfen
     maybe_running: bool  # letzte Anfrage vor kurzem, läuft vielleicht noch in einem anderen Fenster
 
 
@@ -72,17 +73,19 @@ def overview(submission: Submission) -> Overview:
     can_change = window.allowed(window.Action.PARTICIPANT_CHANGE, submission=submission)
     can_replace = can_change and may_start(submission)
     active_since = timezone.now() - ACTIVE_WITHIN
-    stale_before = belegung.stale_cutoff()
-    live = belegung.live_uploads(submission.masters.all())
-    live_ids = set(live.values_list("pk", flat=True)) if can_continue else set()
+    live_ids = set(belegung.live_uploads(submission.masters.all()).values_list("pk", flat=True))
+    replaceable_ids = (
+        set(masters.replaceable(submission.masters.all()).values_list("pk", flat=True))
+        if can_replace
+        else set()
+    )
     rows = []
     for master in submission.masters.exclude(state=Master.State.ABORTED).order_by(
         "created_at", "pk"
     ):
-        uploading = master.state == Master.State.UPLOADING
-        if uploading and master.created_at < stale_before:
+        if master.state == Master.State.UPLOADING and master.pk not in live_ids:
             continue  # aufgegeben, nur noch nicht geräumt
-        can_abort = master.pk in live_ids
+        can_abort = can_continue and master.pk in live_ids
         rows.append(
             MasterRow(
                 master=master,
@@ -91,7 +94,7 @@ def overview(submission: Submission) -> Overview:
                 # Ein Master im Upload wird abgebrochen, nicht gelöscht.
                 can_delete=can_change and masters.is_deletable(master) and not can_abort,
                 can_edit_exposure=services.may_change_exposure(master, PARTICIPANT),
-                can_replace=can_replace and master.state == Master.State.ACCEPTED,
+                can_replace=master.pk in replaceable_ids,
                 maybe_running=can_abort
                 and master.last_activity_at is not None
                 and master.last_activity_at >= active_since,

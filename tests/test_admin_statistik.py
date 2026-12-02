@@ -68,6 +68,33 @@ def test_master_je_zustand(operator_client, bestand):
     }
 
 
+def aufgeben(submission):
+    """Der laufende Upload von `submission` ist aufgegeben (älter als `STALE_AFTER`), aber noch
+    nicht geräumt."""
+    Master.objects.filter(submission=submission, state=Master.State.UPLOADING).update(
+        created_at=timezone.now() - dt.timedelta(days=8)
+    )
+
+
+def test_aufgegebener_upload_zaehlt_als_abgebrochen(operator_client, bestand):
+    aufgeben(bestand["c"])
+    _, s = statistik(operator_client)
+    assert dict(s.masters_by_state) == {
+        "im Upload": 0,
+        "angenommen": 3,
+        "abgelehnt": 2,
+        "abgebrochen": 2,
+    }
+    assert s.reserved == 0
+
+
+def test_statistik_schreibt_nicht(operator_client, bestand):
+    """Die Statistik räumt aufgegebene Uploads nicht ab, sie liest nur (#198)."""
+    aufgeben(bestand["c"])
+    statistik(operator_client)
+    assert Master.objects.filter(submission=bestand["c"], state=Master.State.UPLOADING).exists()
+
+
 def test_angenommene_master_je_kanal(operator_client, bestand):
     _, s = statistik(operator_client)
     assert {c.label: (c.count, c.size) for c in s.channels} == {
