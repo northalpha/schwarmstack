@@ -1,0 +1,1 @@
+- 16-Bit-Ganzzahl-Master werden angenommen (#210): FITS mit `BITPIX = 16` und XISF mit `sampleFormat UInt16`, für alle, nicht nur DwarfLab. Die Ablehnungsart heißt jetzt „falsches Zahlenformat“. Warum: Native Master aus der DwarfLab-App (DWARF 3) haben 16 Bit und kamen bisher nicht durch.

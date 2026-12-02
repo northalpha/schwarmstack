@@ -83,7 +83,7 @@ def test_angenommene_master_zaehlen_mit_tatsaechlicher_groesse(client, reference
 
 
 def test_abgelehnte_master_zaehlen_nicht(client, reference, campaign):
-    bad = fits(bitpix=16)
+    bad = fits(bitpix=8)
     set_campaign(campaign, quota=len(bad))
     assert upload(client, reference, bad, lying=True).json()["state"] == "rejected"
     assert start(client, reference, size=len(bad)).status_code == 201

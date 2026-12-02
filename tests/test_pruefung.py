@@ -35,7 +35,7 @@ def objects(storage_dir):
 
 # Kategorien der Ablehnung, wie sie die Statistik zählt (Ticket #29)
 FORMAT = "falsches Format"
-FLOAT = "kein 32-Bit-Gleitkomma"
+FLOAT = "falsches Zahlenformat"
 PLANES = "falsche Ebenen für den Kanal"
 DAMAGED = "beschädigt oder unvollständig"
 
@@ -45,6 +45,9 @@ GUELTIG = [
     ("FITS RGB", "RGB", "m.fts", fits(planes=3)),
     ("XISF mono", "OIII", "m.xisf", xisf()),
     ("XISF RGB", "RGB", "m.xisf", xisf(channels=3)),
+    ("FITS 16 Bit Ganzzahl (z. B. DwarfLab)", "L", "m.fits", fits(bitpix=16)),
+    ("FITS RGB 16 Bit Ganzzahl", "RGB", "m.fits", fits(planes=3, bitpix=16)),
+    ("XISF UInt16", "L", "m.xisf", xisf(sample="UInt16")),
 ]
 
 
@@ -61,9 +64,30 @@ def test_gueltige_master_werden_angenommen(
 
 
 ABGELEHNT = [
-    ("FITS 16 Bit", "L", "m.fits", fits(bitpix=16), "32-Bit-Gleitkomma", FLOAT),
-    ("FITS 64 Bit", "L", "m.fits", fits(bitpix=-64), "32-Bit-Gleitkomma", FLOAT),
-    ("FITS 32 Bit Ganzzahl", "L", "m.fits", fits(bitpix=32), "32-Bit-Gleitkomma", FLOAT),
+    (
+        "FITS 8 Bit",
+        "L",
+        "m.fits",
+        fits(bitpix=8),
+        "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl",
+        FLOAT,
+    ),
+    (
+        "FITS 64 Bit",
+        "L",
+        "m.fits",
+        fits(bitpix=-64),
+        "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl",
+        FLOAT,
+    ),
+    (
+        "FITS 32 Bit Ganzzahl",
+        "L",
+        "m.fits",
+        fits(bitpix=32),
+        "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl",
+        FLOAT,
+    ),
     ("FITS RGB mit einer Ebene", "RGB", "m.fits", fits(), "Kanal RGB", PLANES),
     ("FITS RGB mit NAXIS3=1", "RGB", "m.fits", fits(planes=1), "Kanal RGB", PLANES),
     ("FITS mono mit drei Ebenen", "L", "m.fits", fits(planes=3), "eine Ebene", PLANES),
@@ -71,8 +95,22 @@ ABGELEHNT = [
     ("FITS ohne END", "L", "m.fits", fits(end=False), "Header", DAMAGED),
     ("FITS zu kurz", "L", "m.fits", fits(width=40, height=40, truncate=3000), "kürzer", DAMAGED),
     ("FITS mit XISF-Endung", "L", "m.xisf", fits(), "XISF", FORMAT),
-    ("XISF UInt16", "L", "m.xisf", xisf(sample="UInt16"), "32-Bit-Gleitkomma", FLOAT),
-    ("XISF Float64", "L", "m.xisf", xisf(sample="Float64"), "32-Bit-Gleitkomma", FLOAT),
+    (
+        "XISF UInt32",
+        "L",
+        "m.xisf",
+        xisf(sample="UInt32"),
+        "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl",
+        FLOAT,
+    ),
+    (
+        "XISF Float64",
+        "L",
+        "m.xisf",
+        xisf(sample="Float64"),
+        "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl",
+        FLOAT,
+    ),
     ("XISF RGB mit einer Ebene", "RGB", "m.xisf", xisf(), "Kanal RGB", PLANES),
     ("XISF mono mit drei Ebenen", "B", "m.xisf", xisf(channels=3), "eine Ebene", PLANES),
     ("XISF zu kurz", "L", "m.xisf", xisf(width=40, height=40, truncate=100), "kürzer", DAMAGED),
@@ -152,15 +190,15 @@ def test_groesse_weicht_von_der_angemeldeten_ab(client, reference, storage_dir):
 
 
 def test_grund_steht_auf_der_submission_seite(client, reference):
-    upload(client, reference, fits(bitpix=16), filename="m101_16bit.fits", lying=True)
+    upload(client, reference, fits(bitpix=8), filename="m101_8bit.fits", lying=True)
     content = client.get(f"/submission/{reference}/").content.decode()
-    assert "m101_16bit.fits" in content
+    assert "m101_8bit.fits" in content
     assert "abgelehnt" in content
     assert "32-Bit-Gleitkomma" in content
 
 
 def test_abgelehnter_master_kann_nicht_mehr_signiert_werden(client, reference):
-    data = fits(bitpix=16)
+    data = fits(bitpix=8)
     body = start(client, reference, size=len(data)).json()
     upload_id = create(client, body["url"])
     parts = send_parts(client, reference, body["masterId"], body["key"], upload_id, data)
@@ -173,7 +211,7 @@ def test_abgelehnter_master_kann_nicht_mehr_signiert_werden(client, reference):
 
 
 def test_erneute_fertig_meldung_aendert_nichts(client, reference):
-    data = fits(bitpix=16)
+    data = fits(bitpix=8)
     body = start(client, reference, size=len(data)).json()
     upload_id = create(client, body["url"])
     parts = send_parts(client, reference, body["masterId"], body["key"], upload_id, data)

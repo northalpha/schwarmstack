@@ -76,7 +76,7 @@ def test_unlesbarer_header_traegt_den_mangel_statt_zu_werfen():
 
 def test_uebersicht_fragt_die_regel_belichtungsangaben_aenderbar(participant, campaign):
     accepted = participant.upload(fits(keywords=DWARF))
-    rejected = participant.upload(fits(bitpix=16), channel="R", lying=True)
+    rejected = participant.upload(fits(bitpix=8), channel="R", lying=True)
     submission = accepted.submission
 
     rows = {row.master.pk: row for row in uploads.overview(submission).rows}

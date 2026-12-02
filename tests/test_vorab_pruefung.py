@@ -22,12 +22,12 @@ def test_gueltiger_header_startet(client, reference):
 @pytest.mark.parametrize(
     ("data", "kwargs", "reason"),
     [
-        (fits(bitpix=16), {}, "Kein 32-Bit-Gleitkomma (BITPIX = 16)."),
+        (fits(bitpix=8), {}, "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl (BITPIX = 8)."),
         (fits(), {"channel": "RGB"}, "Kanal RGB, aber die Datei hat nur eine Ebene."),
         (
-            xisf(sample="UInt16"),
+            xisf(sample="UInt32"),
             {"filename": "a.xisf"},
-            "Kein 32-Bit-Gleitkomma (sampleFormat UInt16).",
+            "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl (sampleFormat UInt32).",
         ),
         (fits(), {"filename": "a.xisf"}, "Keine XISF-Datei: Die Signatur XISF0100 fehlt."),
     ],
@@ -62,13 +62,15 @@ def test_grosser_xisf_header_braucht_mehr_bytes(client, reference):
 
 
 def test_grosser_xisf_header_wird_nach_dem_nachladen_geprueft(client, reference):
-    data = big_xisf(sample="UInt16")
+    data = big_xisf(sample="UInt32")
     needed = start_with_head(client, reference, data, filename="a.xisf").json()["needBytes"]
 
     response = start_with_head(client, reference, data, filename="a.xisf", head_bytes=needed)
 
     assert response.status_code == 400
-    assert response.json()["error"] == "Kein 32-Bit-Gleitkomma (sampleFormat UInt16)."
+    assert response.json()["error"] == (
+        "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl (sampleFormat UInt32)."
+    )
 
 
 def test_zu_kurzer_anfang_verlangt_den_ganzen_anfang(client, reference):
@@ -92,7 +94,7 @@ def test_anfang_groesser_als_die_datei(client, reference):
 
 def test_abgelehnt_ohne_reservierung(participant):
     before = participant.used()
-    start_with_head(participant.client, participant.reference, fits(bitpix=16))
+    start_with_head(participant.client, participant.reference, fits(bitpix=8))
     assert participant.used() == before
 
 
@@ -100,11 +102,11 @@ def test_ersetzen_wird_vorab_geprueft(participant):
     old = participant.upload(fits())
 
     response = start_with_head(
-        participant.client, participant.reference, fits(bitpix=16), replaces=str(old.public_id)
+        participant.client, participant.reference, fits(bitpix=8), replaces=str(old.public_id)
     )
 
     assert response.status_code == 400
-    assert response.json()["error"] == "Kein 32-Bit-Gleitkomma (BITPIX = 16)."
+    assert response.json()["error"] == "Weder 32-Bit-Gleitkomma noch 16-Bit-Ganzzahl (BITPIX = 8)."
     assert list(Master.objects.all()) == [old]
 
 
@@ -124,7 +126,7 @@ def test_quote_vor_dem_header(participant, campaign):
     campaign.quota = 100
     campaign.save()
 
-    response = start_with_head(participant.client, participant.reference, fits(bitpix=16))
+    response = start_with_head(participant.client, participant.reference, fits(bitpix=8))
 
     assert "Quote" in response.json()["error"]
     assert sum(r.early for r in statistics.compute().rejections) == 0

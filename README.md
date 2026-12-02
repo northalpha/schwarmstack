@@ -7,7 +7,7 @@
 
 # Schwarmstack
 
-Upload-Dienst für Gemeinschaftsprojekte in der Astrofotografie: Viele Teilnehmende fotografieren dasselbe Objekt und laden ihre fertig integrierten Master (XISF oder FITS, 32 Bit) hoch. Die Betreiber führen sie zu einem Bild zusammen. Teilnehmende brauchen dafür kein Konto.
+Upload-Dienst für Gemeinschaftsprojekte in der Astrofotografie: Viele Teilnehmende fotografieren dasselbe Objekt und laden ihre fertig integrierten Master (XISF oder FITS, 32-Bit-Gleitkomma oder 16-Bit-Ganzzahl) hoch. Die Betreiber führen sie zu einem Bild zusammen. Teilnehmende brauchen dafür kein Konto.
 
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/northalpha/schwarmstack/actions/workflows/ci.yml/badge.svg)](https://github.com/northalpha/schwarmstack/actions/workflows/ci.yml)
@@ -27,7 +27,7 @@ Upload-Dienst für Gemeinschaftsprojekte in der Astrofotografie: Viele Teilnehme
 
 - Mitmachen ohne Konto: Die Submission ist nur im eigenen Browser erreichbar, eine Submission-ID dient als Beleg.
 - Master direkt in den Objektspeicher hochladen, auch große Dateien in Teilen, mit Pause, Fortsetzen nach Neuladen und Fortschrittsanzeige.
-- Sofortige Prüfung jedes Masters: Format, 32-Bit-Gleitkomma, Ebenen passend zum Kanal, vollständig, Größe, Dublette. Eine abgelehnte Datei nennt den Grund.
+- Sofortige Prüfung jedes Masters: Format, Zahlenformat (32-Bit-Gleitkomma oder 16-Bit-Ganzzahl), Ebenen passend zum Kanal, vollständig, Größe, Dublette. Eine abgelehnte Datei nennt den Grund.
 - Belichtungsangaben werden aus dem Dateikopf vorgeschlagen und nur auf Klick übernommen.
 - Namensnennung ist freiwillig und jederzeit widerrufbar. Optional ein Equipment-Foto, dessen Metadaten beim Hochladen entfernt werden.
 - Angaben ändern und die ganze Submission löschen, solange die Aktion läuft.

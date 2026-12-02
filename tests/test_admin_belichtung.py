@@ -35,7 +35,7 @@ def test_submission_seite_im_admin_verlinkt_die_belichtungsangaben(operator_clie
 
 
 def test_nur_angenommene_master_lassen_sich_aendern(operator_client, participant):
-    master = participant.upload(fits(bitpix=16), lying=True)
+    master = participant.upload(fits(bitpix=8), lying=True)
     assert operator_client.get(master_change_url(master)).status_code in (302, 403)
 
 

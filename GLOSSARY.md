@@ -65,7 +65,7 @@ Ein Upload, der begonnen, aber nie fertig gemeldet wurde, etwa weil der Browser 
 _Avoid_: hängender Upload, abgebrochener Upload (das ist der Zustand danach)
 
 **Master** (`Master`):
-Eine hochgeladene, lineare und unbearbeitete integrierte Bilddatei (XISF oder FITS, 32 Bit) für genau einen Kanal: ein Filterkanal bei Mono-Kameras, ein debayertes RGB-Bild bei Farbkameras.
+Eine hochgeladene, lineare und unbearbeitete integrierte Bilddatei (XISF oder FITS, 32-Bit-Gleitkomma oder 16-Bit-Ganzzahl) für genau einen Kanal: ein Filterkanal bei Mono-Kameras, ein debayertes RGB-Bild bei Farbkameras.
 _Avoid_: Stack, Frame, Rohbild, Upload (für die Datei)
 
 **Ersetzen** (`Master.replaces`):
@@ -77,7 +77,7 @@ Das Modul, das bestimmt, unter welchem Schlüssel Master, Begleitdatei und Equip
 _Avoid_: Dateiverwaltung, Storage-Layer
 
 **Prüfung** (`validation`):
-Die automatische Kontrolle eines Masters nach dem Hochladen auf Format, 32-Bit-Gleitkomma und Form. Ein Master, der sie nicht besteht, wird abgelehnt und gelöscht. Maßgeblich ist die Prüfung nach dem Hochladen; dieselben Regeln laufen vorher schon als Vorab-Prüfung.
+Die automatische Kontrolle eines Masters nach dem Hochladen auf Format, Zahlenformat (32-Bit-Gleitkomma oder 16-Bit-Ganzzahl) und Form. Ein Master, der sie nicht besteht, wird abgelehnt und gelöscht. Maßgeblich ist die Prüfung nach dem Hochladen; dieselben Regeln laufen vorher schon als Vorab-Prüfung.
 _Avoid_: Validierung, Check
 
 **Vorab-Prüfung** (`masters.start`, Ticket #204):

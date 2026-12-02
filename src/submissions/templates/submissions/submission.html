@@ -79,7 +79,7 @@
 {% if show_uploader %}
 <section id="uploader" class="uploader card" hidden data-may-start="{{ may_start|yesno:"1,0" }}" data-base="{% url 'upload_start' submission.reference %}" data-csrf="{{ csrf_token }}" data-max-size="{{ max_master_size }}" data-min-part-size="{{ min_part_size }}" data-max-parts="{{ max_parts }}" data-head-bytes="{{ head_bytes }}" data-sha-worker="{% static 'submissions/sha256-worker.js' %}">
   <h3>Master hochladen</h3>
-  <p class="help">XISF oder FITS, 32 Bit, je Kanal eine Datei, höchstens {{ max_master_size|filesizeformat }}. Wähle für jede Datei den Kanal, dann starte den Upload.</p>
+  <p class="help">XISF oder FITS, 32-Bit-Gleitkomma oder 16-Bit-Ganzzahl, je Kanal eine Datei, höchstens {{ max_master_size|filesizeformat }}. Wähle für jede Datei den Kanal, dann starte den Upload.</p>
   <details id="header-hinweis" class="header-hinweis">
     <summary>Standort und Name im Dateikopf deiner Master</summary>
     <p class="help">Wir speichern deine Master unverändert, mit vollständigem FITS- bzw. XISF-Header. Der kann Standortdaten (<code>SITELAT</code>, <code>SITELONG</code>, <code>OBSGEO-X</code>/<code>-Y</code>/<code>-Z</code>) und Personendaten (<code>OBSERVER</code>) enthalten. Schwarmstack liest sie nicht aus und entfernt sie nicht. Die Betreiber bekommen sie mit den Dateien beim Export, bis zur Löschung 30 Tage danach; ihre eigenen Kopien bleiben bestehen (<a href="{% url 'privacy_notice_version' privacy_version %}">Datenschutzhinweis</a>).</p>
