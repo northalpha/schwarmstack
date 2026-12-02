@@ -10,8 +10,9 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from . import belegung, masters, window
+from . import belegung, masters, services, window
 from .models import Campaign, Master, Submission
+from .protokoll import PARTICIPANT
 
 # So lange nach der letzten Anfrage läuft ein Upload vielleicht noch (Teile sind mindestens
 # MIN_PART_SIZE groß, über eine langsame Leitung dauert einer ein paar Minuten).
@@ -89,8 +90,7 @@ def overview(submission: Submission) -> Overview:
                 can_resume=can_abort and bool(master.upload_id),
                 # Ein Master im Upload wird abgebrochen, nicht gelöscht.
                 can_delete=can_change and masters.is_deletable(master) and not can_abort,
-                # wie `services.change_exposure`: nur angenommene Master
-                can_edit_exposure=can_change and master.state == Master.State.ACCEPTED,
+                can_edit_exposure=services.may_change_exposure(master, PARTICIPANT),
                 can_replace=can_replace and master.state == Master.State.ACCEPTED,
                 maybe_running=can_abort
                 and master.last_activity_at is not None

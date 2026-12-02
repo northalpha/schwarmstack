@@ -26,7 +26,7 @@ from django.utils import timezone
 
 from storage import S3Request, StorageError, get_storage
 
-from . import ablage, belegung, exposure, validation, window
+from . import ablage, belegung, exposure, header, validation, window
 from .models import Campaign, Master, Submission
 from .protokoll import PARTICIPANT, Actor, log, require_change
 
@@ -251,17 +251,18 @@ def finish(master: Master, *, sha256) -> Master:
     master.size = size
     master.completed_at = timezone.now()
     master.sha256 = sha256.lower()
-    head = b""
-    suffix = PurePosixPath(master.key).suffix
+    parsed = None
     if size != master.declared_size:
         result = validation.rejected(
             validation.Category.SIZE, "Die Größe weicht von der angemeldeten ab."
         )
     else:
-        head = validation.read_head(lambda n: storage.read_head(master.key, n), suffix)
+        # Einmal lesen und parsen; Prüfung und Belichtungsangaben bauen darauf (#199).
+        parsed = header.read(
+            lambda n: storage.read_head(master.key, n), PurePosixPath(master.key).suffix
+        )
         result = validation.check(
-            head,
-            suffix=suffix,
+            parsed,
             channel=master.channel,
             channel_label=master.get_channel_display(),
             size=size,
@@ -273,7 +274,7 @@ def finish(master: Master, *, sha256) -> Master:
     if result.ok:
         master.state = Master.State.ACCEPTED
         # Belichtungsangaben aus demselben Range Request; sie stehen nicht in der Begleitdatei.
-        exposure_fields = exposure.apply_header(master, exposure.read(head, suffix))
+        exposure_fields = exposure.apply_header(master, parsed)
         ablage.write_sidecar(master)
     else:
         master.state = Master.State.REJECTED

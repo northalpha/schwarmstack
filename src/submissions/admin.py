@@ -901,11 +901,7 @@ class MasterAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return super().has_change_permission(request, obj) and (
-            obj is None
-            or (
-                services.exposure_visible_to_operator(obj)
-                and window.allowed(window.Action.OPERATOR_CORRECT)
-            )
+            obj is None or services.may_change_exposure(obj, Operator(request.user))
         )
 
     def save_model(self, request, obj, form, change):
@@ -920,14 +916,7 @@ class MasterAdmin(admin.ModelAdmin):
 
     @admin.display(description="Herkunft")
     def sources(self, master):
-        return format_html_join(
-            ", ",
-            "{}: {}",
-            (
-                (label, getattr(master, f"get_{name}_source_display")() or "–")
-                for name, label in {"channel": "Kanal", **exposure.LABELS}.items()
-            ),
-        )
+        return format_html_join(", ", "{}: {}", exposure.sources(master))
 
     def has_delete_permission(self, request, obj=None):
         return False

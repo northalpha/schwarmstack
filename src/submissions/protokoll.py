@@ -37,13 +37,18 @@ Actor = Participant | Operator
 PARTICIPANT = Participant()
 
 
-def require_change(actor: Actor, submission: Submission | None = None) -> None:
-    """Teilnehmende ändern nur bis zum Ende der Aktion, Betreiber bis zum endgültigen Export
-    (`window.NotAllowed`)."""
+def change_refusal(actor: Actor, submission: Submission | None = None) -> str | None:
+    """Warum `actor` jetzt nicht ändern darf, oder None: Teilnehmende ändern nur bis zum Ende
+    der Aktion, Betreiber bis zum endgültigen Export."""
     if isinstance(actor, Participant):
-        window.require(window.Action.PARTICIPANT_CHANGE, submission=submission)
-    else:
-        window.require(window.Action.OPERATOR_CORRECT)
+        return window.refusal(window.Action.PARTICIPANT_CHANGE, submission=submission)
+    return window.refusal(window.Action.OPERATOR_CORRECT)
+
+
+def require_change(actor: Actor, submission: Submission | None = None) -> None:
+    """Wie `change_refusal`, wirft aber `window.NotAllowed`."""
+    if reason := change_refusal(actor, submission):
+        raise window.NotAllowed(reason)
 
 
 def log(actor: Actor, obj, message: str) -> None:

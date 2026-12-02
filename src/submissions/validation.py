@@ -1,27 +1,14 @@
 """Prüfung eines Masters über seinen Header (ADR 0003).
 
-Ein reines Modul: Es bekommt die ersten Bytes der Datei, ihre Größe, Endung und den Kanal und
-liefert ein Ergebnis. Es kennt weder Speicher noch Datenbank.
+Ein reines Modul: Es bekommt den gelesenen Header (`header.Header`), die Größe der Datei und den
+Kanal und liefert ein Ergebnis. Es kennt weder Speicher noch Datenbank und parst nicht selbst.
 """
 
 import enum
-import struct
-from collections.abc import Callable
 from dataclasses import dataclass
 from math import prod
 
-from defusedxml import DefusedXmlException
-from defusedxml.ElementTree import ParseError, fromstring
-
-# So viele Bytes werden für die Prüfung zuerst gelesen (Range Request auf den Header).
-HEAD_BYTES = 1024 * 1024
-# Ein XISF-Header, der länger ist, wird gezielt nachgeladen, aber nur bis zu dieser Größe.
-MAX_XISF_HEADER = 64 * 1024 * 1024
-
-_FITS_BLOCK = 2880
-_CARD = 80
-_XISF_SIGNATURE = b"XISF0100"
-_DAMAGED = "Der Header ist unvollständig oder beschädigt."
+from .header import DAMAGED_REASON, Format, Header, Problem
 
 
 class Category(enum.StrEnum):
@@ -69,29 +56,20 @@ class _Rejected(Exception):
         self.category = category
 
 
-def read_head(read: Callable[[int], bytes], suffix: str) -> bytes:
-    """Liest den Anfang der Datei für die Prüfung. `read(n)` liefert die ersten n Bytes.
-
-    Meist genügen HEAD_BYTES. Ein XISF-Header kann größer sein (eingebettete Vorschau, Verlauf):
-    Seine Länge steht in den ersten Bytes, dann wird genau so viel gelesen (höchstens
-    MAX_XISF_HEADER, größere gelten weiter als beschädigt)."""
-    head = read(HEAD_BYTES)
-    if suffix == ".xisf" and len(head) == HEAD_BYTES and head.startswith(_XISF_SIGNATURE):
-        (length,) = struct.unpack("<I", head[8:12])
-        if HEAD_BYTES < 16 + length <= MAX_XISF_HEADER:
-            head = read(16 + length)
-    return head
+_DEFECT_CATEGORY = {Problem.FORMAT: Category.FORMAT, Problem.DAMAGED: Category.DAMAGED}
 
 
-def check(head: bytes, *, suffix: str, channel: str, channel_label: str, size: int) -> Result:
+def check(header: Header, *, channel: str, channel_label: str, size: int) -> Result:
     """Prüft Format, 32-Bit-Gleitkomma und Form passend zum Kanal."""
     try:
-        if size == 0 or not head:
+        if size == 0:
             raise _Rejected(Category.DAMAGED, "Die Datei ist leer.")
-        if suffix == ".xisf":
-            planes, needed = _xisf(head)
+        if header.defect is not None:
+            raise _Rejected(_DEFECT_CATEGORY[header.defect.problem], header.defect.reason)
+        if header.format is Format.XISF:
+            planes, needed = _xisf(header)
         else:
-            planes, needed = _fits(head)
+            planes, needed = _fits(header)
         _planes_fit_channel(planes, channel, channel_label)
         if size < needed:
             raise _Rejected(Category.DAMAGED, "Die Datei ist kürzer, als ihr Header angibt.")
@@ -114,23 +92,9 @@ def _planes_fit_channel(planes: int, channel: str, label: str) -> None:
 # -- FITS -------------------------------------------------------------------
 
 
-def _fits(head: bytes) -> tuple[int, int]:
+def _fits(header: Header) -> tuple[int, int]:
     """Gibt (Ebenen, Mindestgröße der Datei) zurück."""
-    first = head[:_CARD].decode("ascii", "replace")
-    if not first.startswith("SIMPLE  ="):
-        raise _Rejected(Category.FORMAT, "Keine FITS-Datei: Der Header beginnt nicht mit SIMPLE.")
-    cards = {}
-    end = None
-    for index in range(len(head) // _CARD):
-        card = head[index * _CARD : (index + 1) * _CARD].decode("ascii", "replace")
-        keyword = card[:8].strip()
-        if keyword == "END":
-            end = index
-            break
-        if card[8:10] == "= ":
-            cards.setdefault(keyword, card[10:].split("/", 1)[0].strip())
-    if end is None:
-        raise _Rejected(Category.DAMAGED, _DAMAGED)
+    cards = header.keywords
     if cards.get("SIMPLE") != "T":
         raise _Rejected(Category.FORMAT, "Keine standardkonforme FITS-Datei (SIMPLE ist nicht T).")
 
@@ -146,11 +110,10 @@ def _fits(head: bytes) -> tuple[int, int]:
         )
     axes = [_int(cards.get(f"NAXIS{i}")) for i in range(1, naxis + 1)]
     if any(n is None or n <= 0 for n in axes):
-        raise _Rejected(Category.DAMAGED, _DAMAGED)
+        raise _Rejected(Category.DAMAGED, DAMAGED_REASON)
 
-    header_bytes = -(-((end + 1) * _CARD) // _FITS_BLOCK) * _FITS_BLOCK
     planes = axes[2] if naxis == 3 else 1
-    return planes, header_bytes + prod(axes) * 4
+    return planes, header.length + prod(axes) * 4
 
 
 def _int(value: str | None) -> int | None:
@@ -163,32 +126,19 @@ def _int(value: str | None) -> int | None:
 # -- XISF -------------------------------------------------------------------
 
 
-def _xisf(head: bytes) -> tuple[int, int]:
-    if not head.startswith(_XISF_SIGNATURE):
-        raise _Rejected(Category.FORMAT, "Keine XISF-Datei: Die Signatur XISF0100 fehlt.")
-    if len(head) < 16:
-        raise _Rejected(Category.DAMAGED, _DAMAGED)
-    (length,) = struct.unpack("<I", head[8:12])
-    xml = head[16 : 16 + length]
-    if len(xml) < length:
-        raise _Rejected(Category.DAMAGED, _DAMAGED)
-    try:
-        root = fromstring(xml)
-    except (ParseError, DefusedXmlException, ValueError) as exc:
-        raise _Rejected(Category.DAMAGED, _DAMAGED) from exc
-
-    image = next((el for el in root.iter() if el.tag.rsplit("}", 1)[-1] == "Image"), None)
+def _xisf(header: Header) -> tuple[int, int]:
+    image = header.image
     if image is None:
-        raise _Rejected(Category.DAMAGED, _DAMAGED)
+        raise _Rejected(Category.DAMAGED, DAMAGED_REASON)
     sample = image.get("sampleFormat", "fehlt")
     if sample != "Float32":
         raise _Rejected(Category.FLOAT32, f"Kein 32-Bit-Gleitkomma (sampleFormat {sample}).")
     try:
         geometry = [int(n) for n in image.get("geometry", "").split(":")]
     except ValueError as exc:
-        raise _Rejected(Category.DAMAGED, _DAMAGED) from exc
+        raise _Rejected(Category.DAMAGED, DAMAGED_REASON) from exc
     if len(geometry) < 3 or any(n <= 0 for n in geometry):
-        raise _Rejected(Category.DAMAGED, _DAMAGED)
+        raise _Rejected(Category.DAMAGED, DAMAGED_REASON)
 
     needed = 0
     location = image.get("location", "").split(":")
@@ -196,6 +146,6 @@ def _xisf(head: bytes) -> tuple[int, int]:
         try:
             position, data_length = int(location[1]), int(location[2])
         except (IndexError, ValueError) as exc:
-            raise _Rejected(Category.DAMAGED, _DAMAGED) from exc
+            raise _Rejected(Category.DAMAGED, DAMAGED_REASON) from exc
         needed = position + data_length
     return geometry[-1], needed
