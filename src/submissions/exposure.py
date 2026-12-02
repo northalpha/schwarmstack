@@ -54,8 +54,11 @@ class Meaning(enum.Enum):
 
 # Erzeuger -> Bedeutung von EXPTIME. Verglichen wird der Anfang, ohne Groß-/Kleinschreibung.
 # Belegt an echten Mastern (#63): DwarfLab-App `EXPTIME = 9720` bei `STACKCNT = 648` (15 s je
-# Light); Siril 1.4.5 `EXPTIME = 15`, `LIVETIME = 5715` bei `STACKCNT = 381`. PixInsight fehlt
-# bewusst, bis ein echter XISF-Master es belegt.
+# Light); Siril 1.4.5 `EXPTIME = 15`, `LIVETIME = 5715` bei `STACKCNT = 381`. PixInsight braucht
+# keinen Eintrag: Der XISF-Master (WBPP 3.1.2, FastIntegration, 276 × 45 s) hat die eindeutige
+# `Instrument:FrameExposureTime = 45` und `numberOfImages` im Verlauf; `EXPTIME = 45` ist dort
+# ebenfalls pro Light. `PCL:TotalExposureTime` stand dort auf 276 (die Anzahl, nicht 12420 s)
+# und wird deshalb nicht gelesen.
 EXPTIME_MEANING = {"DWARFLAB": Meaning.TOTAL, "SIRIL": Meaning.PER_LIGHT}
 # Wo der Erzeuger steht, in dieser Reihenfolge. `PROGRAM` (Siril) und `SWCREATE` vor `ORIGIN`:
 # Siril übernimmt `ORIGIN` aus dem Referenzbild, ein Siril-Stack von DWARF-Lights trägt also
