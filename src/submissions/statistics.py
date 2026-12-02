@@ -40,7 +40,7 @@ class RejectionRow:
     label: str
     count: int
     url: str
-    early: int = 0
+    early: int
 
 
 @dataclass

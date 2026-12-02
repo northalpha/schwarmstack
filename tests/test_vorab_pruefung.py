@@ -8,7 +8,7 @@ import pytest
 from files import fits, xisf
 from uploads_helper import start, start_with_head
 
-from submissions import header
+from submissions import header, statistics
 from submissions.models import Master
 
 pytestmark = pytest.mark.django_db
@@ -116,3 +116,15 @@ def test_ersetzen_prueft_gegen_den_kanal_des_alten_masters(participant):
     )
 
     assert response.json()["error"] == "Kanal RGB, aber die Datei hat nur eine Ebene."
+
+
+def test_quote_vor_dem_header(participant, campaign):
+    """Die billigen Grenzen zuerst: Passt die Datei nicht in die Quote, zählt das, nicht der
+    Header, und es gibt keine Vorab-Ablehnung."""
+    campaign.quota = 100
+    campaign.save()
+
+    response = start_with_head(participant.client, participant.reference, fits(bitpix=16))
+
+    assert "Quote" in response.json()["error"]
+    assert sum(r.early for r in statistics.compute().rejections) == 0

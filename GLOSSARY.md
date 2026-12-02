@@ -85,7 +85,7 @@ Die Prüfung auf dem Anfang der Datei, den der Browser beim Start eines Uploads 
 _Avoid_: Vorprüfung, Pre-Check
 
 **Vorab-Ablehnung** (`EarlyRejection`):
-Eine Datei, die die Vorab-Prüfung nicht besteht. Es gibt keinen Master dazu; die Statistik zählt sie nur nach Kategorie, getrennt von abgelehnten Mastern.
+Ein Start, dessen Datei die Vorab-Prüfung nicht besteht. Es gibt keinen Master dazu; die Statistik zählt sie nur nach Kategorie, getrennt von abgelehnten Mastern. Gezählt werden Versuche: Wer dieselbe Datei zweimal wählt, zählt zweimal.
 _Avoid_: abgelehnter Master (der wurde hochgeladen)
 
 **Kanal** (`channel`):

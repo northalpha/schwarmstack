@@ -10,10 +10,11 @@ from datetime import timedelta
 
 import pytest
 from django.utils import timezone
-from files import fits
+from files import fits, xisf
 from storage_backends import GARAGE_ENV, garage_available
 
 from storage import get_storage
+from submissions import header
 from submissions.models import Campaign, Master
 
 pytestmark = [
@@ -237,3 +238,32 @@ def test_falsche_datei_wird_schon_beim_start_abgelehnt(
     assert not Master.objects.exists()
     assert errors == []
     assert verstoesse == []
+
+
+def test_grosser_xisf_header_wird_beim_start_nachgeladen(
+    live_server, campaign, s3_settings, browser, tmp_path
+):
+    """Ein XISF-Header über 1 MiB: Der Server verlangt beim Start mehr Bytes (`needBytes`), der
+    Uploader schickt den Start mit so vielen erneut, und der Upload läuft (#204)."""
+    gross = "x" * (header.HEAD_BYTES + 100_000)
+    data = xisf(properties=[("Vorschau", "String", gross)], position=header.HEAD_BYTES + 200_000)
+    path = tmp_path / "m101_L.xisf"
+    path.write_bytes(data)
+
+    page = browser.new_page()
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    starts = []
+    page.on("request", lambda r: starts.append(r) if r.url.endswith("/master/") else None)
+    page.goto(live_server.url)
+    page.check("[name=consent_project_use]")
+    page.click("button[type=submit]")
+    page.wait_for_selector("#uploader", state="visible")
+    page.set_input_files("#files", str(path))
+    page.locator(".queue select").first.select_option("L")
+    page.click(".uploader button.start")
+    page.wait_for_selector("table.masters td:has-text('angenommen')", timeout=60_000)
+
+    assert len(starts) == 2
+    assert Master.objects.get().state == Master.State.ACCEPTED
+    assert errors == []

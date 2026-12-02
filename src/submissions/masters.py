@@ -190,7 +190,10 @@ def start(
     campaign = Campaign.current()
     if campaign is None:
         raise UploadError("Die Aktion ist nicht eingerichtet.")
-    _check_head(head, suffix=suffix, channel=channel, size=size)
+    # Die billigen Grenzen zuerst (ohne zu reservieren): Passt die Datei nicht, kommt es auf den
+    # Header nicht an. Verbindlich geprüft wird unten mit der Reservierung.
+    _check_limits(campaign, submission, size, replaced)
+    _precheck_header(head, suffix=suffix, channel=channel, size=size)
 
     # Prüfen und Reservieren in einer Transaktion: Bei SQLite (transaction_mode IMMEDIATE) sind
     # Schreibtransaktionen serialisiert, gleichzeitige Starts überziehen die Grenzen also nicht.
@@ -211,7 +214,7 @@ def start(
     return master, get_storage().presign(S3Request("POST", master.key))
 
 
-def _check_head(head, *, suffix: str, channel: str, size: int) -> None:
+def _precheck_header(head, *, suffix: str, channel: str, size: int) -> None:
     """Vorab-Prüfung des Headers aus dem Anfang, den der Browser geschickt hat (#204).
 
     Liest wie `finish` über `header.read`: Die Lesefunktion liefert die geschickten Bytes und
