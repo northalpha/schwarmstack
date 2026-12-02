@@ -24,7 +24,7 @@ from schwarmstack.models import ProtocolEntry
 from schwarmstack.operator_site import site
 from storage import get_storage
 
-from . import belegung, delivery, export, exposure, masters, services, window
+from . import belegung, delivery, einwilligung, export, exposure, masters, services, window
 from .models import Campaign, Consent, Master, Submission
 from .protokoll import Operator
 
@@ -393,7 +393,7 @@ class ConsentInline(admin.TabularInline):
 
     @admin.display(description="")
     def revoke_link(self, consent):
-        if consent.revoked_at is not None or consent.kind not in services.REVOCABLE:
+        if consent.revoked_at is not None or consent.kind not in einwilligung.REVOCABLE:
             return "–"
         url = reverse(
             "operator:submissions_submission_consent_revoke",
@@ -769,7 +769,7 @@ class SubmissionAdmin(admin.ModelAdmin):
         if submission.photo is None:
             raise Http404
         if request.method == "POST":
-            services.delete_photo(submission, actor=self._actor(request))
+            einwilligung.delete_photo(submission, actor=self._actor(request))
             self.message_user(request, "Das Equipment-Foto und das Thumbnail wurden gelöscht.")
             return HttpResponseRedirect(_change_url(submission.pk))
         return self._confirm(
@@ -789,10 +789,10 @@ class SubmissionAdmin(admin.ModelAdmin):
         # Nur Namensnennung und Equipment-Foto lassen sich widerrufen; für die Nutzung im Projekt
         # gibt es die Löschung der Submission.
         consent = get_object_or_404(
-            Consent, pk=consent_id, submission=submission, kind__in=services.REVOCABLE
+            Consent, pk=consent_id, submission=submission, kind__in=einwilligung.REVOCABLE
         )
         if request.method == "POST":
-            if services.revoke(consent, actor=self._actor(request)):
+            if einwilligung.revoke(consent, actor=self._actor(request)):
                 name = consent.get_kind_display()
                 self.message_user(request, f"Widerruf ({name}) vermerkt.", messages.SUCCESS)
             return HttpResponseRedirect(_change_url(submission.pk))

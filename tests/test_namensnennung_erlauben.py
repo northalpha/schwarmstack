@@ -9,7 +9,7 @@ from django.utils import timezone
 from files import fits
 from uploads_helper import Participant
 
-from submissions import window
+from submissions import einwilligung, window
 from submissions.models import Consent, Submission
 
 pytestmark = pytest.mark.django_db
@@ -167,11 +167,10 @@ def test_mit_gueltiger_einwilligung_gibt_es_nichts_zu_erlauben(participant):
 
 def test_gleichzeitiges_erlauben_legt_nur_eine_gueltige_an(anonymous):
     """Zweiter Tab: Die Einwilligung gibt es schon, der zweite Aufruf ändert nichts."""
-    from submissions import services
 
-    first = services.grant_credit(anonymous.submission, "Ada Sternguck")
+    first = einwilligung.grant_credit(anonymous.submission, "Ada Sternguck")
     assert first is not None
-    assert services.grant_credit(anonymous.submission, "Zweiter Tab") is None
+    assert einwilligung.grant_credit(anonymous.submission, "Zweiter Tab") is None
     assert len(credit_consents(anonymous)) == 1
     assert current(anonymous).credit_name == "Ada Sternguck"
 
@@ -259,12 +258,11 @@ def test_nach_der_loeschung_ist_erlauben_nicht_mehr_moeglich(anonymous):
 
 
 def test_loeschung_in_einem_anderen_tab_waehrend_des_erlaubens_aendert_nichts(anonymous):
-    from submissions import services
 
     submission = anonymous.submission
     anonymous.client.post(f"/submission/{anonymous.reference}/loeschen/")
     with pytest.raises(window.NotAllowed):
-        services.grant_credit(submission, "Ada Sternguck")
+        einwilligung.grant_credit(submission, "Ada Sternguck")
     assert not Consent.objects.filter(submission=submission).exists()
 
 

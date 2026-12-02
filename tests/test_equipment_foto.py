@@ -12,7 +12,7 @@ from django.utils import timezone
 from photo_files import foto
 from PIL import Image
 
-from submissions import photos, protokoll, services, window
+from submissions import einwilligung, photos, protokoll, services, window
 from submissions.models import Campaign, Consent, EquipmentPhoto, Submission
 
 pytestmark = pytest.mark.django_db
@@ -500,7 +500,7 @@ def test_gleichzeitige_loeschung_laesst_kein_foto_zurueck(with_photo, storage_di
     services.delete_submission(with_photo.submission, actor=protokoll.PARTICIPANT)
     foto_neu = photos.clean(io.BytesIO(foto("jpeg")))
     with pytest.raises(window.NotAllowed):
-        services.add_photo(with_photo.submission, foto_neu, consent_given=True)
+        einwilligung.add_photo(with_photo.submission, foto_neu, consent_given=True)
     assert photos_in_storage(storage_dir) == []
 
 

@@ -37,13 +37,17 @@ grün ist, wird im Review nicht wiederholt.
 
 ## Wo Fachverhalten liegt
 
-- Regeln zur Submission (anlegen, Angaben, Löschung, Widerruf, Zusammenführen) liegen in
-  `src/submissions/services.py`, der Lebenszyklus eines Masters (Upload, Ersetzen, Dubletten,
+- Regeln zur Submission (anlegen, Angaben, Löschung, Zusammenführen) liegen in
+  `src/submissions/services.py`, die Einwilligung (welche gelten, Widerruf samt Folgen,
+  Namensnennung nur mit gültiger Einwilligung, Equipment-Foto) in
+  `src/submissions/einwilligung.py`, der Lebenszyklus eines Masters (Upload, Ersetzen, Dubletten,
   Löschen) in `src/submissions/masters.py`, die Belegung (Quote, Gesamtgrenze) in
-  `src/submissions/belegung.py`. Views, API und Admin rufen sie auf und entscheiden
-  selbst nichts Fachliches; eine Regel, die in einer View oder im Admin neu entsteht, ist ein
-  Befund. Schreibzugriffe dort fängt `tests/test_fachregeln_ort.py`; im Review bleiben
-  Bedingungen („darf das jetzt?“), die dort stehen, obwohl sie Fachverhalten sind.
+  `src/submissions/belegung.py`. `Consent`-Zeilen ändert nur `einwilligung.py`; `services`
+  ruft es beim Anlegen, Angaben ändern, Zusammenführen und Löschen auf. Views, API und Admin
+  rufen sie auf und entscheiden selbst nichts Fachliches; eine Regel, die in einer View oder im
+  Admin neu entsteht, ist ein Befund. Schreibzugriffe dort und an Einwilligungen außerhalb von
+  `einwilligung.py` fängt `tests/test_fachregeln_ort.py`; im Review bleiben Bedingungen („darf
+  das jetzt?“), die dort stehen, obwohl sie Fachverhalten sind.
 - Zugriff auf Dateien nur über `storage.get_storage()` und das `Storage`-Protokoll in
   `src/storage/__init__.py`. Eine neue Methode bekommt jeder Adapter (`local.py`, `s3.py`) und
   einen Fall in `tests/test_speicher_contract.py`, der für alle Adapter läuft.

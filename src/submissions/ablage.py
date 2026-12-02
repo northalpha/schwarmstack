@@ -69,7 +69,7 @@ def write_sidecar(master: "Master") -> None:
 def write_sidecars(submission: "Submission") -> None:
     """Begleitdateien aller angenommenen Master neu schreiben, damit die Zuordnung ohne Datenbank
     stimmt. Sie vertraut `credit_name`: Den Namen gibt es nur mit gültiger Einwilligung, dafür
-    sorgen die Schreibwege (`update_details`, `grant_credit`, `revoke`)."""
+    sorgt `einwilligung`."""
     from .models import Master
 
     for master in submission.masters.filter(state=Master.State.ACCEPTED):

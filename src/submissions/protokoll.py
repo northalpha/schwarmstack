@@ -46,6 +46,14 @@ def require_change(actor: Actor, submission: Submission | None = None) -> None:
         window.require(window.Action.OPERATOR_CORRECT)
 
 
+def require_deletion(actor: Actor, submission: Submission) -> None:
+    """Löschen (Submission, Equipment-Foto): Teilnehmende nur bis zum Ende der Aktion
+    (`window.NotAllowed`); Betreiber immer, nach dem endgültigen Export ist es ein Nachtrag
+    (ADR 0008)."""
+    if isinstance(actor, Participant):
+        window.require(window.Action.PARTICIPANT_CHANGE, submission=submission)
+
+
 def log(actor: Actor, obj, message: str) -> None:
     """Protokolleintrag zu einer Änderung. Betreiber stehen mit ihrem Konto drin; für Teilnehmende
     gibt es einen reservierten, gesperrten Benutzer „teilnehmende“ ohne Passwort, der nicht
