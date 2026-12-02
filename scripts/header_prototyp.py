@@ -440,11 +440,30 @@ def als_html(dateien: list[Datei]) -> str:
     return "\n".join(teile)
 
 
+def als_text(datei: Datei) -> str:
+    """Alle gelesenen Einträge einer Datei als Text, nach der Uploader-Prüfung."""
+    zeilen = [f"== {datei.pfad} ({datei.format})", f"Prüfung: {datei.pruefung}"]
+    if datei.fehler:
+        zeilen.append(f"Lesefehler: {datei.fehler} (gelesener Teil folgt)")
+    for e in datei.eintraege:
+        stelle = f"HDU {e.hdu}" if e.hdu is not None else e.ort
+        wert = "" if e.wert is None else f" = {e.wert}"
+        kommentar = f"  / {e.kommentar}" if e.kommentar else ""
+        zeilen.append(
+            f"[{e.herkunft}{', ' + stelle if stelle else ''}] {e.schluessel}{wert}{kommentar}"
+        )
+    return "\n".join(zeilen)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Prototyp: Header von XISF/FITS anzeigen.")
     parser.add_argument("pfade", nargs="+", help="Dateien oder Ordner")
     parser.add_argument("--kanal", help="Kanal für die Uploader-Prüfung (z. B. L, Ha, RGB)")
-    parser.add_argument("--ausgabe", default=".", help="Ordner für header.html und header.json")
+    parser.add_argument(
+        "--ausgabe",
+        default=".",
+        help="Ordner für header.html und header.json (zusätzlich zur Ausgabe auf stdout)",
+    )
     args = parser.parse_args(argv)
 
     dateien = [lies(p, args.kanal) for p in finde(args.pfade)]
@@ -455,6 +474,8 @@ def main(argv: list[str] | None = None) -> None:
         json.dumps(daten, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     (ausgabe / "header.html").write_text(als_html(dateien), encoding="utf-8")
+    for d in dateien:
+        print(als_text(d) + "\n")
     fehler = sum(1 for d in dateien if d.fehler)
     abgelehnt = [d for d in dateien if d.pruefung != "angenommen"]
     print(
