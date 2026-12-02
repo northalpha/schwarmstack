@@ -14,8 +14,7 @@ from django.db.models import Count, Q, Sum
 from django.db.models.functions import TruncDate
 from django.urls import reverse
 
-from .belegung import usage
-from .masters import release_stale
+from .belegung import live_uploads, usage
 from .models import Campaign, Master, Submission
 from .validation import Category
 from .verlauf import Chart, charts
@@ -82,7 +81,8 @@ class Statistics:
 
 
 def compute() -> Statistics:
-    release_stale()
+    """Rein lesend. Aufgegebene Uploads zählen als „abgebrochen“, auch wenn sie noch nicht geräumt
+    sind (wie in der Belegung)."""
     campaign = Campaign.current()
     submissions = Submission.objects.aggregate(
         active=Count("pk", filter=Q(deleted_at__isnull=True, merged_into__isnull=True)),
@@ -91,6 +91,10 @@ def compute() -> Statistics:
     by_state = dict(
         Master.objects.values_list("state").annotate(n=Count("pk")).values_list("state", "n")
     )
+    stale = by_state.get(Master.State.UPLOADING, 0) - live_uploads(Master.objects.all()).count()
+    if stale:
+        by_state[Master.State.UPLOADING] -= stale
+        by_state[Master.State.ABORTED] = by_state.get(Master.State.ABORTED, 0) + stale
     accepted = Master.objects.filter(state=Master.State.ACCEPTED)
     accepted_bytes, reserved_bytes = usage(Master.objects.all())
     return Statistics(
@@ -108,8 +112,7 @@ def compute() -> Statistics:
 
 
 def community_numbers() -> dict[str, int]:
-    """Community-Zahlen: dieselben Regeln wie `compute()`, aber rein lesend (kein
-    `release_stale()`), denn sie laufen im öffentlichen Pfad.
+    """Community-Zahlen: dieselben Regeln wie `compute()`, rein lesend wie diese.
 
     Submissions: alle nicht gelöschten, auch ohne Master. Master und Bytes: nur angenommene,
     Dubletten eingeschlossen; Reservierungen laufender Uploads zählen nicht.
