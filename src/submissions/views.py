@@ -6,7 +6,17 @@ from django.http import Http404, HttpResponsePermanentRedirect
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
-from . import access, delivery, header, masters, privacy, services, uploads, window
+from . import (
+    access,
+    delivery,
+    einwilligung,
+    header,
+    masters,
+    privacy,
+    services,
+    uploads,
+    window,
+)
 from .forms import CreditForm, DetailsForm, PhotoForm, SubmissionForm
 from .models import Campaign, Master, Submission
 from .protokoll import PARTICIPANT
@@ -115,8 +125,8 @@ def submission(request, reference):
             "show_uploader": overview.show_uploader,
             "may_start": overview.may_start,
             "may_change": overview.can_change,
-            "may_revoke": services.consent_revocable_by_participant(submission) is not None,
-            "may_grant": services.consent_grantable_by_participant(submission),
+            "may_revoke": einwilligung.revocable_by_participant(submission) is not None,
+            "may_grant": einwilligung.grantable_by_participant(submission),
             "used": overview.used,
             "quota": overview.quota,
             "percent": overview.percent,
@@ -145,7 +155,7 @@ def change_details(request, reference):
         data = form.cleaned_data
         revoke = (
             bool(data.get("revoke_credit"))
-            and services.consent_revocable_by_participant(submission) is not None
+            and einwilligung.revocable_by_participant(submission) is not None
         )
         services.update_details(
             submission,
@@ -175,12 +185,12 @@ def change_photo(request, reference):
     form = PhotoForm(request.POST or None, request.FILES or None, submission=submission)
     if request.method == "POST" and form.is_valid():
         try:
-            replaced = services.add_photo(
+            replaced = einwilligung.add_photo(
                 submission,
                 form.photo,
                 consent_given=form.cleaned_data.get("consent_equipment_photo", False),
             )
-        except services.PhotoConsentMissing:  # die Fassung des Hinweistextes wechselte eben
+        except einwilligung.PhotoConsentMissing:  # die Fassung des Hinweistextes wechselte eben
             form.add_error("consent_equipment_photo", "Bitte erteile die Einwilligung erneut.")
         else:
             messages.info(
@@ -202,7 +212,7 @@ def delete_photo(request, reference):
     if submission.photo is None:
         return redirect("submission", submission.reference)
     if request.method == "POST":
-        services.delete_photo(submission, actor=PARTICIPANT)
+        einwilligung.delete_photo(submission, actor=PARTICIPANT)
         messages.info(request, "Dein Equipment-Foto und das Thumbnail sind gelöscht.")
         return redirect("submission", submission.reference)
     return _confirm(
@@ -277,11 +287,11 @@ def delete_master(request, reference, master_id):
 def revoke_credit(request, reference):
     """Widerruf der Einwilligung zur Namensnennung, jederzeit (Ticket #68)."""
     submission = _own_submission(request, reference)
-    consent = services.consent_revocable_by_participant(submission)
+    consent = einwilligung.revocable_by_participant(submission)
     if consent is None:
         return redirect("submission", submission.reference)
     if request.method == "POST":
-        services.revoke(consent, actor=PARTICIPANT)
+        einwilligung.revoke(consent, actor=PARTICIPANT)
         messages.info(request, "Deine Einwilligung zur Namensnennung ist widerrufen.")
         return redirect("submission", submission.reference)
     return _confirm(
@@ -309,7 +319,7 @@ def grant_credit(request, reference):
         return redirect("submission", submission.reference)
     form = CreditForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        services.grant_credit(submission, form.cleaned_data["credit_name"])
+        einwilligung.grant_credit(submission, form.cleaned_data["credit_name"])
         messages.info(request, "Deine Einwilligung zur Namensnennung ist erteilt.")
         return redirect("submission", submission.reference)
     return render(

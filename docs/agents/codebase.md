@@ -16,7 +16,9 @@ src/
 ├── submissions/           # Fachmodul: Aktion, Submission, Master, Einwilligung
 │   ├── models.py
 │   ├── window.py          # Zeitfenster: Stufen der Aktion und Tabelle, was jetzt erlaubt ist (#150)
-│   ├── services.py        # Fachverhalten zur Submission: Angaben, Löschung, Widerruf, Equipment-Foto; Zusammenführen: merge_preview, merge_submissions (#31)
+│   ├── services.py        # Fachverhalten zur Submission: anlegen, Angaben, Löschung; Zusammenführen: merge_preview, merge_submissions (#31)
+│   ├── einwilligung.py    # Einwilligung: welche gelten, anlegen, Widerruf samt Folgen, Namensnennung, Equipment-Foto; einziger Schreiber von Consent (#200)
+│   ├── nachtrag.py        # Nachtrag nach dem endgültigen Export melden (ADR 0008)
 │   ├── protokoll.py       # Akteur (Participant/Operator), Guard je Akteur und Protokoll (#151)
 │   ├── masters.py         # Lebenszyklus eines Masters: start (mit Vorab-Prüfung des Headers, #204), sign, finish (mit Ersetzen, Dubletten, Begleitdatei), abort, delete, Aufräumen
 │   ├── belegung.py        # Belegung gegen Quote und Gesamtgrenze, aufgegebene Uploads

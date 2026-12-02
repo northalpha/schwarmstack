@@ -1,6 +1,6 @@
 from django import forms
 
-from . import photos, services
+from . import einwilligung, photos
 
 PHOTO_CONSENT_LABEL = (
     "Ich erlaube, dass das Foto im Rahmen des Projekts verwendet wird. Ich habe den "
@@ -174,7 +174,7 @@ class PhotoForm(PhotoCleaning, forms.Form):
 
     def __init__(self, *args, submission, **kwargs):
         super().__init__(*args, **kwargs)
-        self.photo_consent_required = services.photo_consent_needed(submission)
+        self.photo_consent_required = einwilligung.photo_consent_needed(submission)
         if not self.photo_consent_required:
             del self.fields["consent_equipment_photo"]
         self.replaces = submission.photo is not None
