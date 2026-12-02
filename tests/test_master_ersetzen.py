@@ -217,3 +217,18 @@ def test_zweiter_ersatz_fuer_denselben_master_waehrend_der_erste_laeuft(particip
     response = start_replacement(participant, old, other_data(3))
     assert response.status_code == 400
     assert "Ersatz-Upload" in response.json()["error"]
+
+
+def test_seite_bietet_ersetzen_bei_laufendem_ersatz_nicht_an(participant):
+    """Der Knopf fehlt, solange ein Ersatz läuft: `start` würde ihn ablehnen (#198)."""
+    old = participant.upload(fits())
+    assert start_replacement(participant, old, other_data(2)).status_code == 201
+    assert f'data-replace="{old.public_id}"' not in participant.page()
+
+
+def test_seite_bietet_ersetzen_nach_aufgegebenem_ersatz_wieder_an(participant):
+    old = participant.upload(fits())
+    master_id = start_replacement(participant, old, other_data(2)).json()["masterId"]
+    Master.objects.filter(public_id=master_id).update(created_at=timezone.now() - timedelta(days=8))
+    assert f'data-replace="{old.public_id}"' in participant.page()
+    assert start_replacement(participant, old, other_data(3)).status_code == 201
