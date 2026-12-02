@@ -4,8 +4,8 @@ und Equipment-Foto trägt `einwilligung`, den Nachtrag nach dem Export `nachtrag
 
 Admin, Submission-Seite und API rufen diese Operationen auf; sie selbst kennen keine Anfrage.
 Jede Operation kennt den Akteur (`Participant` oder `Operator`), fragt selbst bei `window`, ob sie
-jetzt erlaubt ist (`NotAllowed`), und schreibt selbst ins Protokoll (Issue #151). Die Aufrufer
-fragen nach, leiten weiter und zeigen das Ergebnis.
+jetzt erlaubt ist (`NotAllowed`), und schreibt selbst ins Protokoll (Issue #151). Rückfrage und
+Meldung je Handlung stehen in `handlungen` (Issue #201).
 """
 
 import logging
@@ -31,26 +31,20 @@ from . import (
 )
 from .models import Campaign, Master, Submission
 from .photos import CleanPhoto
-from .protokoll import Actor, Operator, change_refusal, log, require_change, require_deletion
+from .protokoll import (
+    Actor,
+    Operator,
+    Participant,
+    change_refusal,
+    log,
+    require_change,
+    require_deletion,
+)
 from .window import Action, NotAllowed
 
 logger = logging.getLogger(__name__)
 
 _ATTEMPTS = 5
-
-
-# Rückfragetexte, die Views und Admin gemeinsam zeigen.
-DELETE_SUBMISSION_QUESTION = (
-    "Alle Master, Angaben und Einwilligungen dieser Submission werden endgültig gelöscht. Es "
-    "bleibt nur die Submission-ID. Die Submission lässt sich nicht wieder öffnen."
-)
-UPLOAD_ABORTED_NOTE = " Der laufende Upload wird abgebrochen."
-
-
-def delete_master_question(master: Master) -> str:
-    return "Dieser Master wird sofort und endgültig gelöscht." + (
-        UPLOAD_ABORTED_NOTE if master.state == Master.State.UPLOADING else ""
-    )
 
 
 def create_submission(
@@ -326,9 +320,16 @@ def exposure_refusal(master: Master, actor: Actor) -> str | None:
     """Warum `actor` die Belichtungsangaben dieses Masters jetzt nicht ändern darf, oder None.
 
     Die Regel „Belichtungsangaben änderbar“: nur angenommene Master; Teilnehmende ändern bis zum
-    Ende der Aktion, danach nur noch die Betreiber, aber nicht mehr nach dem endgültigen Export.
+    Ende der Aktion, danach nur noch die Betreiber (das sagt dann auch der Grund), aber nicht mehr
+    nach dem endgültigen Export.
     """
     if reason := change_refusal(actor, master.submission):
+        if (
+            isinstance(actor, Participant)
+            and not master.submission.is_deleted
+            and window.current() in (window.Stage.GRACE, window.Stage.CLOSED)
+        ):
+            return "Die Aktion ist beendet. Belichtungsangaben ändert jetzt nur noch der Betreiber."
         return reason
     if not exposure_visible_to_operator(master):
         return "Belichtungsangaben gibt es nur für angenommene Master."

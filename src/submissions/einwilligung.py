@@ -8,8 +8,7 @@ leeren, Begleitdateien neu schreiben, Nachtrag nach dem Export (ADR 0008), Proto
 
 Drei Arten von Aufrufen:
 
-- Abfragen: `REVOCABLE`, `photo_consent_needed`, `revocable_by_participant`,
-  `grantable_by_participant`.
+- Abfragen: `REVOCABLE`, `photo_consent_needed`, `revocable_by_participant`.
 - Vorgänge mit eigener Transaktion und allen Folgen: `revoke`, `grant_credit`, `add_photo`,
   `delete_photo`.
 - Schritte in der Transaktion eines Vorgangs aus `services` (Anlegen, Angaben ändern,
@@ -68,15 +67,6 @@ def revocable_by_participant(submission: Submission) -> Consent | None:
     if submission.is_deleted:
         return None
     return _valid(submission, Consent.Kind.PUBLISH_CREDIT).first()
-
-
-def grantable_by_participant(submission: Submission) -> bool:
-    """Ob Teilnehmende die Namensnennung (wieder) erlauben können: solange sie ändern dürfen und
-    keine gültige Einwilligung zur Namensnennung vorliegt."""
-    return (
-        window.allowed(Action.PARTICIPANT_CHANGE, submission=submission)
-        and not submission.publishes_credit
-    )
 
 
 # -- Folgen nach der Transaktion ------------------------------------------------
