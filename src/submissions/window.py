@@ -3,7 +3,7 @@
 Aus der Aktion und einem übergebenen `now` entsteht einmal die ganze Leiter (`Stage`): davor,
 offen, Nachfrist, geschlossen, exportiert, Löschfrist abgelaufen, Daten gelöscht. Die Tabelle
 `_REFUSALS` sagt je Handlung (`Action`), in welcher Stufe sie nicht geht und warum (ADR 0002,
-ADR 0008). Die Operationen in `services` und `uploads` fragen hier innerhalb ihrer Transaktion
+ADR 0008). Die Operationen in `services` und `masters` fragen hier innerhalb ihrer Transaktion
 (`require`, wirft `NotAllowed`); Views, Admin, API und Templates fragen nach Grund
 (`refusal`) oder Wahrheitswert (`allowed`).
 

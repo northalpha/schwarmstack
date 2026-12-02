@@ -7,7 +7,7 @@ from xml.sax.saxutils import escape
 
 from django.test import Client
 
-from submissions import uploads
+from submissions import masters
 from submissions.models import Master, Submission
 
 # Kleinste Teilgröße in den Tests (conftest.py, `kleine_teile`); für kleine Dateien genau die
@@ -61,7 +61,7 @@ def _tag(xml, name):
 
 def send_parts(client, reference, master_id, key, upload_id, data, first=1):
     """Lädt `data` ab Teil `first` in Teilen der Größe hoch, die der Server signiert (#166)."""
-    part_size = uploads.part_size(Master.objects.get(public_id=master_id).declared_size)
+    part_size = masters.part_size(Master.objects.get(public_id=master_id).declared_size)
     parts = []
     for number, offset in enumerate(range(0, len(data), part_size), start=first):
         url = sign(

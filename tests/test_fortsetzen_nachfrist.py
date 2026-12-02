@@ -9,7 +9,7 @@ from django.utils import timezone
 from files import fits
 from uploads_helper import PART_SIZE, complete, create, finish, send_parts, sign, start, upload
 
-from submissions import services
+from submissions import protokoll, services
 from submissions.models import Master, Submission
 from submissions.uploads import may_start, shows_uploader
 
@@ -211,5 +211,5 @@ def test_kein_uploader_nach_der_nachfrist_oder_nach_der_loeschung(client, refere
 
     campaign.ends_at = timezone.now() + timedelta(hours=1)
     campaign.save()
-    services.delete_submission(_own(), actor=services.PARTICIPANT)
+    services.delete_submission(_own(), actor=protokoll.PARTICIPANT)
     assert not shows_uploader(_own())

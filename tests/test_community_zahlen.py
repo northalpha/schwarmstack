@@ -8,7 +8,8 @@ from django.utils import timezone
 from files import fits
 from uploads_helper import new_submission, start, upload
 
-from submissions.services import PARTICIPANT, delete_submission
+from submissions.protokoll import PARTICIPANT
+from submissions.services import delete_submission
 
 pytestmark = pytest.mark.django_db
 

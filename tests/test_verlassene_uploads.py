@@ -9,8 +9,8 @@ from django.utils import timezone
 from uploads_helper import create, start
 
 from storage import StorageError, get_storage
+from submissions.belegung import usage
 from submissions.models import Master
-from submissions.uploads import usage
 
 pytestmark = pytest.mark.django_db
 

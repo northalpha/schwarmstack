@@ -10,8 +10,9 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from . import access, exposure, services, uploads, window
+from . import access, exposure, masters, services, uploads, window
 from .models import Master, Submission
+from .protokoll import PARTICIPANT
 
 
 def _submission(request, reference) -> Submission:
@@ -40,9 +41,9 @@ def _json(request) -> dict:
     try:
         data = json.loads(request.body)
     except (ValueError, UnicodeDecodeError) as exc:
-        raise uploads.UploadError("Ungültige Anfrage.") from exc
+        raise masters.UploadError("Ungültige Anfrage.") from exc
     if not isinstance(data, dict):
-        raise uploads.UploadError("Ungültige Anfrage.")
+        raise masters.UploadError("Ungültige Anfrage.")
     return data
 
 
@@ -67,14 +68,14 @@ def start(request, reference):
     submission = _submission(request, reference)
     try:
         data = _json(request)
-        master, url = uploads.start(
+        master, url = masters.start(
             submission,
             channel=data.get("channel"),
             filename=data.get("filename"),
             size=data.get("size"),
             replaces=data.get("replaces"),
         )
-    except uploads.UploadError as exc:
+    except masters.UploadError as exc:
         return _error(exc, 400)
     return JsonResponse(
         {"masterId": str(master.public_id), "key": master.key, "url": url}, status=201
@@ -86,14 +87,14 @@ def start(request, reference):
 def sign(request, master):
     try:
         data = _json(request)
-        url = uploads.sign(
+        url = masters.sign(
             master,
             method=data.get("method"),
             key=data.get("key"),
             upload_id=data.get("uploadId"),
             part_number=data.get("partNumber"),
         )
-    except uploads.UploadError as exc:
+    except masters.UploadError as exc:
         return _error(exc, 400)
     return JsonResponse({"url": url})
 
@@ -104,12 +105,12 @@ def abort(request, master):
     # Ohne JavaScript schickt der Browser das Formular; dann zurück zur Submission-Seite.
     from_form = request.content_type == "application/x-www-form-urlencoded"
     try:
-        master = uploads.abort(master)
-    except (uploads.UploadError, uploads.Conflict) as exc:
+        master = masters.abort(master)
+    except (masters.UploadError, masters.Conflict) as exc:
         if from_form:
             messages.error(request, str(exc))
             return redirect("submission", master.submission.reference)
-        return _error(exc, 409 if isinstance(exc, uploads.Conflict) else 400)
+        return _error(exc, 409 if isinstance(exc, masters.Conflict) else 400)
     if from_form:
         messages.info(request, f"Upload von {master.original_name} abgebrochen.")
         return redirect("submission", master.submission.reference)
@@ -129,11 +130,10 @@ def _usage_json(submission: Submission) -> dict:
 @_with_master
 def finish(request, master):
     try:
-        master = uploads.finish(master, sha256=_json(request).get("sha256"))
-        services.complete_replacement(master)
-    except uploads.UploadError as exc:
+        master = masters.finish(master, sha256=_json(request).get("sha256"))
+    except masters.UploadError as exc:
         return _error(exc, 400)
-    except uploads.NotFinished as exc:
+    except masters.NotFinished as exc:
         return _error(exc, 409)
     return JsonResponse(master_json(master))
 
@@ -157,14 +157,14 @@ def change_exposure(request, master):
     )
     try:
         data = request.POST.dict() if from_form else _json(request)
-        services.change_exposure(master, data, actor=services.PARTICIPANT)
+        services.change_exposure(master, data, actor=PARTICIPANT)
     except window.NotAllowed:
         error = "Die Aktion ist beendet. Belichtungsangaben ändert jetzt nur noch der Betreiber."
         if from_form:
             messages.error(request, error)
             return back
         return JsonResponse({"error": error}, status=403)
-    except (uploads.UploadError, exposure.InvalidInput) as exc:
+    except (masters.UploadError, exposure.InvalidInput) as exc:
         if from_form:
             messages.error(request, str(exc))
             return back

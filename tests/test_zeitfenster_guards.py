@@ -8,12 +8,12 @@ from django.utils import timezone
 from files import fits
 from photo_files import foto
 
-from submissions import photos, services, window
+from submissions import masters, photos, protokoll, services, window
 from submissions.models import Master, Submission
 
 pytestmark = pytest.mark.django_db
 
-PARTICIPANT = services.PARTICIPANT
+PARTICIPANT = protokoll.PARTICIPANT
 
 
 def end_action(campaign, *, exported=False):
@@ -38,7 +38,7 @@ def test_teilnehmende_aendern_nach_dem_ende_der_aktion_nichts(participant, campa
     with pytest.raises(window.NotAllowed):
         services.update_details(participant.submission, actor=PARTICIPANT, setup_description="neu")
     with pytest.raises(window.NotAllowed):
-        services.delete_master(master, actor=PARTICIPANT)
+        masters.delete(master, actor=PARTICIPANT)
     with pytest.raises(window.NotAllowed):
         services.delete_submission(participant.submission, actor=PARTICIPANT)
     with pytest.raises(window.NotAllowed):
@@ -50,8 +50,8 @@ def test_teilnehmende_aendern_nach_dem_ende_der_aktion_nichts(participant, campa
 def test_betreiber_korrigieren_nach_dem_ende_der_aktion_noch(participant, campaign, operator):
     master = participant.upload(fits())
     end_action(campaign)
-    services.change_exposure(master, {"light_count": "3"}, actor=services.Operator(operator))
-    services.delete_master(master, actor=services.Operator(operator))
+    services.change_exposure(master, {"light_count": "3"}, actor=protokoll.Operator(operator))
+    masters.delete(master, actor=protokoll.Operator(operator))
     assert not Master.objects.filter(pk=master.pk).exists()
 
 
@@ -61,11 +61,11 @@ def test_nach_dem_export_ist_fuer_betreiber_alles_eingefroren_ausser_der_loeschu
     master = participant.upload(fits())
     end_action(campaign, exported=True)
     with pytest.raises(window.NotAllowed):
-        services.delete_master(master, actor=services.Operator(operator))
+        masters.delete(master, actor=protokoll.Operator(operator))
     with pytest.raises(window.NotAllowed):
-        services.change_exposure(master, {"light_count": "3"}, actor=services.Operator(operator))
+        services.change_exposure(master, {"light_count": "3"}, actor=protokoll.Operator(operator))
     # Löschung durch Betreiber bleibt möglich, als Nachtrag (ADR 0008).
-    services.delete_submission(participant.submission, actor=services.Operator(operator))
+    services.delete_submission(participant.submission, actor=protokoll.Operator(operator))
     assert Submission.objects.get(pk=participant.submission.pk).amended_at is not None
 
 
@@ -76,13 +76,13 @@ def test_protokoll_ist_vollstaendig_und_nennt_den_akteur(participant, operator):
 
     master = participant.upload(fits())
     services.change_exposure(master, {"light_count": "3"}, actor=PARTICIPANT)
-    services.delete_master(master, actor=PARTICIPANT)
+    masters.delete(master, actor=PARTICIPANT)
     consent = participant.submission.consents.get(kind="publish_credit")
     services.revoke(consent, actor=PARTICIPANT)
-    services.delete_submission(participant.submission, actor=services.Operator(operator))
+    services.delete_submission(participant.submission, actor=protokoll.Operator(operator))
 
     entries = list(LogEntry.objects.order_by("action_time", "pk"))
-    assert [e.user.username == services.PARTICIPANT_USERNAME for e in entries] == [
+    assert [e.user.username == protokoll.PARTICIPANT_USERNAME for e in entries] == [
         True,
         True,
         True,

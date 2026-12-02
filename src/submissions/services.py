@@ -1,5 +1,5 @@
-"""Fachverhalten rund um die Submission: anlegen, Master löschen, Angaben ändern, Löschung,
-Widerruf, Nachtrag.
+"""Fachverhalten rund um die Submission: anlegen, Angaben ändern, Löschung, Widerruf, Nachtrag,
+Zusammenführen. Den Lebenszyklus eines Masters (Upload, Ersetzen, Löschen) trägt `masters`.
 
 Admin, Submission-Seite und API rufen diese Operationen auf; sie selbst kennen keine Anfrage.
 Jede Operation kennt den Akteur (`Participant` oder `Operator`), fragt selbst bei `window`, ob sie
@@ -12,9 +12,6 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from django.conf import settings
-from django.contrib.admin.models import CHANGE, LogEntry
-from django.contrib.auth import get_user_model
-from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import FieldDoesNotExist
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -22,67 +19,15 @@ from django.utils import timezone
 from schwarmstack import notices
 from storage import StorageError, get_storage
 
-from . import ablage, exposure, references, validation, window
+from . import ablage, belegung, exposure, masters, references, validation, window
 from .models import Campaign, Consent, EquipmentPhoto, Master, Submission
 from .photos import CleanPhoto
-from .uploads import DELETABLE, abort_multipart, usage
+from .protokoll import PARTICIPANT, Actor, Operator, Participant, log, require_change
 from .window import Action, NotAllowed
 
 logger = logging.getLogger(__name__)
 
 _ATTEMPTS = 5
-# Reservierter, nicht anmeldbarer Benutzer für das Protokoll bei Änderungen durch Teilnehmende.
-PARTICIPANT_USERNAME = "teilnehmende"
-
-
-@dataclass(frozen=True)
-class Participant:
-    """Rollenmarke „Teilnehmende“. Bewusst ohne Felder: Teilnehmende haben kein Konto und keinen
-    Token, das Protokoll nennt nie eine Person (ADR 0002)."""
-
-    deleted_by = Submission.DeletedBy.PARTICIPANT
-
-
-@dataclass(frozen=True)
-class Operator:
-    """Eine Betreiberin oder ein Betreiber; `user` steht im Protokoll."""
-
-    user: object
-
-    deleted_by = Submission.DeletedBy.OPERATOR
-
-
-Actor = Participant | Operator
-PARTICIPANT = Participant()
-
-
-def log(actor: Actor, obj, message: str) -> None:
-    """Protokolleintrag zu einer Änderung. Betreiber stehen mit ihrem Konto drin; für Teilnehmende
-    gibt es einen reservierten, gesperrten Benutzer „teilnehmende“ ohne Passwort, der nicht
-    anmeldbar ist (das `LogEntry` verlangt einen Benutzer), und die Meldung nennt sie."""
-    if isinstance(actor, Operator):
-        user = actor.user
-    else:
-        user_model = get_user_model()
-        user, created = user_model.objects.get_or_create(
-            **{user_model.USERNAME_FIELD: PARTICIPANT_USERNAME}, defaults={"is_active": False}
-        )
-        if created:
-            user.set_unusable_password()
-            user.save(update_fields=["password"])
-        message = f"{message} (durch Teilnehmende)"
-    LogEntry.objects.create(
-        user=user,
-        content_type=ContentType.objects.get_for_model(type(obj)),
-        object_id=str(obj.pk),
-        object_repr=str(obj),
-        action_flag=CHANGE,
-        change_message=message,
-    )
-
-
-def master_label(master: Master) -> str:
-    return f"{master.get_channel_display()} {master.original_name}"
 
 
 # Rückfragetexte, die Views und Admin gemeinsam zeigen.
@@ -151,63 +96,6 @@ def create_submission(
     raise RuntimeError("Submission konnte nicht angelegt werden")
 
 
-def _require_change(actor: Actor, submission: Submission | None = None) -> None:
-    """Teilnehmende ändern nur bis zum Ende der Aktion, Betreiber bis zum endgültigen Export."""
-    if isinstance(actor, Participant):
-        window.require(Action.PARTICIPANT_CHANGE, submission=submission)
-    else:
-        window.require(Action.OPERATOR_CORRECT)
-
-
-def delete_master(master: Master, *, actor: Actor) -> None:
-    """Löscht einen Master durch Teilnehmende oder Betreiber (`NotAllowed`, wenn es nicht
-    mehr geht) und vermerkt es im Protokoll."""
-    _require_change(actor, master.submission)
-    label = master_label(master)
-    _delete_master(master)
-    log(actor, master.submission, f"Master {label} gelöscht")
-
-
-def complete_replacement(master: Master) -> bool:
-    """Löscht den Master, den der angenommene `master` ersetzt, und vermerkt es im Protokoll.
-
-    Wirkt nur bei einem angenommenen Master mit noch vorhandenem Vorgänger; sonst bleibt alles,
-    wie es ist (abgelehnt, abgebrochen, schon ersetzt). Gibt zurück, ob ersetzt wurde (#65).
-    """
-    old = master.replaces
-    if master.state != Master.State.ACCEPTED or old is None:
-        return False
-    label = master_label(old)
-    _delete_master(old)
-    log(PARTICIPANT, master.submission, f"Master {label} ersetzt durch {master_label(master)}")
-    return True
-
-
-def _delete_master(master: Master) -> None:
-    """Datei und Begleitdatei sofort aus dem Speicher, dann den Datensatz.
-
-    Ein Master im Upload wird über das Speicher-Modul abgebrochen. Zeigen andere Master als
-    Dublette auf ihn, wird der früheste von ihnen zum Original.
-    """
-    if master.state == Master.State.UPLOADING:
-        abort_multipart(master)
-    ablage.delete_master_objects(master)
-
-    with transaction.atomic():
-        duplicates = list(master.duplicates.order_by("created_at"))
-        if duplicates:
-            new_original, *rest = duplicates
-            new_original.duplicate_of = None
-            new_original.save(update_fields=["duplicate_of"])
-            for duplicate in rest:
-                duplicate.duplicate_of = new_original
-                duplicate.save(update_fields=["duplicate_of"])
-        master.delete()
-    for duplicate in duplicates:
-        if duplicate.state == Master.State.ACCEPTED:
-            ablage.write_sidecar(duplicate)
-
-
 def _amendment(submission: Submission, what: str) -> None:
     """Nach dem endgültigen Export ist ein Widerruf oder eine Löschung ein Nachtrag: Er wird an
     der Submission vermerkt und den Betreibern gemeldet, damit sie ihre Kopien anpassen."""
@@ -246,7 +134,7 @@ def update_details(
     with transaction.atomic():
         current = Submission.objects.select_for_update().get(pk=submission.pk)
         # Unter der Sperre: Eine Löschung oder das Ende der Aktion dazwischen zählt.
-        _require_change(actor, current)
+        require_change(actor, current)
         consent = consent_revocable_by_participant(current)
         changed = []
         if setup_description != current.setup_description:
@@ -421,10 +309,7 @@ def delete_submission(submission: Submission, *, actor: Actor) -> Submission:
         submission.save()
         submission.consents.all().delete()
         Consent.objects.filter(submission__merged_into=submission).delete()
-    for master in submission.masters.all():
-        if master.state in DELETABLE:
-            _delete_master(master)
-    submission.masters.all().delete()
+    masters.delete_all(submission.masters.all())
     _remove_photo(submission)
     _amendment(submission, "Löschung")
     log(actor, submission, "Submission gelöscht")
@@ -606,7 +491,7 @@ def merge_preview(target: Submission, source: Submission) -> MergePreview:
 
     campaign = Campaign.current()
     both = Master.objects.filter(submission__in=[target, source])
-    used_after = usage(both).total - sum(m.size or 0 for m in duplicates)
+    used_after = belegung.usage(both).total - sum(m.size or 0 for m in duplicates)
     return MergePreview(
         target=target,
         source=source,
@@ -688,12 +573,11 @@ def merge_submissions(
             "Namensnennung entfallen (durch Zusammenführen, nicht durch Teilnehmende)",
         )
     for master in preview.duplicates:
-        log(actor, target, f"Dublette {master_label(master)} gelöscht (durch Zusammenführen)")
+        log(actor, target, f"Dublette {masters.label(master)} gelöscht (durch Zusammenführen)")
     if preview.photo == "loeschen":
         log(actor, source, "Equipment-Foto gelöscht (durch Zusammenführen)")
     try:
-        for master in preview.duplicates:
-            _delete_master(master)
+        masters.delete_all(preview.duplicates)
         if preview.photo == "loeschen":
             _remove_photo(source)
         ablage.write_sidecars(target)
@@ -722,7 +606,7 @@ def change_exposure(master: Master, data: dict, *, actor: Actor) -> None:
     nicht mehr nach dem endgültigen Export (`NotAllowed`). Ungültige Eingaben werfen
     `exposure.InvalidInput`.
     """
-    _require_change(actor, master.submission)
+    require_change(actor, master.submission)
     if not exposure_visible_to_operator(master):
         raise NotAllowed("Belichtungsangaben gibt es nur für angenommene Master.")
     if "accept" in data:
@@ -740,7 +624,7 @@ def change_exposure(master: Master, data: dict, *, actor: Actor) -> None:
         log(
             actor,
             master.submission,
-            f"Belichtungsangaben von {master_label(master)} geändert: {names}",
+            f"Belichtungsangaben von {masters.label(master)} geändert: {names}",
         )
 
 

@@ -79,7 +79,7 @@ def test_befehl_lehnt_ende_vor_dem_beginn_ab(db):
 
 
 def test_befehl_lehnt_gesamtgrenze_unter_der_belegung_ab(campaign, reference):
-    """Wie im Admin: uploads.check_global_cap (Ticket #42)."""
+    """Wie im Admin: belegung.check_global_cap (Ticket #42)."""
     Master.objects.create(
         submission=Submission.objects.get(), key="k", declared_size=3 * 1024**2, original_name="a"
     )

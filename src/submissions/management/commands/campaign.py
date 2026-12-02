@@ -3,8 +3,8 @@ from datetime import datetime, timedelta
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 
+from submissions.belegung import check_global_cap
 from submissions.models import Campaign
-from submissions.uploads import check_global_cap
 
 GIB = 1024**3
 
