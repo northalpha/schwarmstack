@@ -211,7 +211,8 @@ def light_count(text: str | None) -> int | None:
     return int(value)
 
 
-# Kanal -> Schreibweisen des Filternamens (normalisiert). Dualband- und Lichtverschmutzungsfilter
+# Kanal -> Schreibweisen des Filternamens (normalisiert). Die Zuordnung samt Kurzformen (`h`, `o`,
+# `s`, `l`) hat das Astro-Team bestätigt (#95). Dualband- und Lichtverschmutzungsfilter
 # (`HO`, `VIS`, `L-eNhance`, ...) und `IR-cut` stehen bewusst nicht darin: Sie ergeben keinen
 # Vorschlag, und `IR-cut` ist das Gegenteil von `IR`.
 FILTER_SPELLINGS = {

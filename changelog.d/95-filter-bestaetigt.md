@@ -1,0 +1,1 @@
+- Kanal aus dem Header (#95): Die Zuordnung der Filternamen auf die Kanäle Ha, OIII, SII, L, R, G, B und IR ist vom Astro-Team bestätigt, auch die Kurzformen `H`, `O`, `S` und `L`. Warum: Bisher war sie nur angenommen; Dualbandfilter geben weiter keinen Vorschlag.
