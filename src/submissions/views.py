@@ -3,13 +3,13 @@ from functools import wraps
 from django.conf import settings
 from django.contrib import messages
 from django.http import Http404, HttpResponsePermanentRedirect
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
 from . import access, delivery, einwilligung, handlungen, masters, privacy, uploads, window
 from .forms import CreditForm, DetailsForm, PhotoForm, SubmissionForm
 from .models import Campaign, Master, Submission
-from .protokoll import PARTICIPANT
+from .protokoll import PARTICIPANT, require_change
 from .services import create_submission
 
 
@@ -217,7 +217,10 @@ def delete_submission(request, reference):
 @_refused_as_unchangeable
 def delete_master(request, reference, master_id):
     submission = access.own_submission(request, reference)
-    master = get_object_or_404(submission.masters, public_id=master_id)
+    master = submission.masters.filter(public_id=master_id).first()
+    if master is None:
+        require_change(PARTICIPANT, submission)  # erst der Grund (etwa Aktion beendet), dann 404
+        raise Http404
     try:
         return _rueckfrage(request, submission, handlungen.MASTER_LOESCHEN, master)
     except handlungen.Gegenstandslos:

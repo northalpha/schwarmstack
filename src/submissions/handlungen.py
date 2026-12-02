@@ -77,6 +77,7 @@ class Handlung:
 
 
 _LOESCHEN = "Ja, löschen"
+_WIDERRUFEN = "Deine Einwilligung zur Namensnennung ist widerrufen."
 
 
 class _SubmissionLoeschen(Handlung):
@@ -241,7 +242,7 @@ class _Widerruf(Handlung):
     def _ausfuehren(self, akteur, consent):
         vermerkt = einwilligung.revoke(consent, actor=akteur)
         if _teilnehmende(akteur):
-            return "Deine Einwilligung zur Namensnennung ist widerrufen."
+            return _WIDERRUFEN
         return f"Widerruf ({consent.get_kind_display()}) vermerkt." if vermerkt else None
 
 
@@ -285,7 +286,7 @@ class _AngabenAendern(Handlung):
         if not _teilnehmende(akteur):
             return None  # der Admin meldet das Speichern selbst
         if widerruf:
-            return "Deine Einwilligung zur Namensnennung ist widerrufen."
+            return _WIDERRUFEN
         return "Deine Angaben wurden geändert."
 
 

@@ -504,8 +504,10 @@ class SubmissionAdmin(admin.ModelAdmin):
                 setup_description=obj.setup_description,
                 credit_name=obj.credit_name if "credit_name" in form.fields else None,
             )
-        except (window.NotAllowed, handlungen.Gegenstandslos) as exc:
-            raise PermissionDenied(getattr(exc, "reason", None)) from None
+        except window.NotAllowed as exc:
+            raise PermissionDenied(exc.reason) from None
+        except handlungen.Gegenstandslos:
+            raise PermissionDenied from None
 
     def log_change(self, request, obj, message):
         """Das Protokoll schreibt die Handlung selbst (`protokoll.log`)."""
