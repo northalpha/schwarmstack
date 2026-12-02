@@ -299,13 +299,15 @@ def test_dublette_liest_ihre_werte_selbst(participant, another):
 
 def test_belichtungsangaben_im_manifest_nicht_in_der_begleitdatei(participant, storage_dir):
     import json
+    import re
 
     from submissions import exposure
 
     master = participant.upload(fits(keywords=DWARF))
     sidecar = json.loads((storage_dir / "objects" / master.sidecar_key).read_text())
     assert not {"total_exposure", "light_count", "instrument", "creator"} & set(sidecar)
-    assert "5715" not in json.dumps(sidecar)
+    # Als ganzes Wort: die Prüfsummen im Sidecar enthalten zufällig auch „5715“.
+    assert not re.search(r"\b5715\b", json.dumps(sidecar))
 
     entry = exposure.manifest_values(master)
     assert entry["total_exposure"] == {"value": "5715", "source": "header"}
