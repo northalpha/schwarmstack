@@ -181,7 +181,7 @@ Die technischen Aufnahmeangaben eines Masters: Belichtung pro Light, Anzahl Ligh
 _Avoid_: Metadaten, Aufnahmedaten, Header (für die Werte)
 
 **Erzeuger** (`creator`):
-Das Programm oder Gerät, das einen Master geschrieben hat, aus `ORIGIN`, `SWCREATE` oder `XISF:CreatorApplication`. Bestimmt, wie `EXPTIME` zu deuten ist (Gesamtzeit oder pro Light).
+Das Programm oder Gerät, das einen Master geschrieben hat, aus `XISF:CreatorApplication`, `PROGRAM`, `SWCREATE` oder `ORIGIN` (in dieser Reihenfolge). Bestimmt, wie `EXPTIME` zu deuten ist (Gesamtzeit oder pro Light).
 _Avoid_: Software, Hersteller
 
 **Dublette** (`duplicate_of`):

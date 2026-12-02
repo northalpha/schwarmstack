@@ -37,6 +37,7 @@ _EXPOSURE = (
     "TELESCOP",
     "ORIGIN",
     "SWCREATE",
+    "PROGRAM",
     "FILTER",
     "FILT-1",
     "INSFLNAM",

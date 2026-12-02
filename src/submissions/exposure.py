@@ -53,8 +53,14 @@ class Meaning(enum.Enum):
 
 
 # Erzeuger -> Bedeutung von EXPTIME. Verglichen wird der Anfang, ohne Groß-/Kleinschreibung.
-# Siril und PixInsight fehlen bewusst, bis echte Master sie belegen (#63).
-EXPTIME_MEANING = {"DWARFLAB": Meaning.TOTAL}
+# Belegt an echten Mastern (#63): DwarfLab-App `EXPTIME = 9720` bei `STACKCNT = 648` (15 s je
+# Light); Siril 1.4.5 `EXPTIME = 15`, `LIVETIME = 5715` bei `STACKCNT = 381`. PixInsight fehlt
+# bewusst, bis ein echter XISF-Master es belegt.
+EXPTIME_MEANING = {"DWARFLAB": Meaning.TOTAL, "SIRIL": Meaning.PER_LIGHT}
+# Wo der Erzeuger steht, in dieser Reihenfolge. `PROGRAM` (Siril) und `SWCREATE` vor `ORIGIN`:
+# Siril übernimmt `ORIGIN` aus dem Referenzbild, ein Siril-Stack von DWARF-Lights trägt also
+# `ORIGIN = DWARFLAB` (#63).
+_CREATOR_KEYWORDS = ("PROGRAM", "SWCREATE", "ORIGIN")
 
 # Whitelist: FITS-Keyword -> XISF-Property mit derselben Bedeutung (None: keine). Gelesen werden
 # sie in `header` (dort steht die ganze Whitelist); hier steht, was sie bedeuten.
@@ -66,6 +72,7 @@ _FITS_TO_XISF = {
     "TELESCOP": "Instrument:Telescope:Name",
     "ORIGIN": None,
     "SWCREATE": None,
+    "PROGRAM": None,
     # Filtername (#95): `FILT-1` und `INSFLNAM` sind Aliase von `FILTER`.
     "FILTER": "Instrument:Filter:Name",
     "FILT-1": None,
@@ -115,7 +122,7 @@ def _values(header: Header) -> _HeaderValues:
             return _HeaderValues()
         return _xisf_values(header)
     keywords = {k: v for k, v in header.keywords.items() if k in FITS_KEYWORDS}
-    creators = tuple(keywords[k] for k in ("SWCREATE", "ORIGIN") if keywords.get(k))
+    creators = tuple(keywords[k] for k in _CREATOR_KEYWORDS if keywords.get(k))
     return _HeaderValues(keywords=keywords, creators=creators)
 
 
@@ -143,8 +150,7 @@ def _xisf_values(header: Header) -> _HeaderValues:
         value
         for value in (
             properties.get(CREATOR_PROPERTY),
-            fits_keywords.get("SWCREATE"),
-            fits_keywords.get("ORIGIN"),
+            *(fits_keywords.get(k) for k in _CREATOR_KEYWORDS),
         )
         if value
     )
@@ -241,8 +247,8 @@ def channel_for_filter(text: str | None) -> str | None:
 
 
 def meaning_of_exptime(creators) -> tuple[str, Meaning | None]:
-    """Erzeuger und die Bedeutung von EXPTIME bei ihm. Gespeichert wird der erste Erzeuger,
-    der in der Tabelle steht, sonst der erste überhaupt."""
+    """Erzeuger und die Bedeutung von EXPTIME bei ihm. Gespeichert wird der erste Erzeuger
+    (Reihenfolge wie `_CREATOR_KEYWORDS`), der in der Tabelle steht, sonst der erste überhaupt."""
     for creator in creators:
         for prefix, meaning in EXPTIME_MEANING.items():
             if creator.casefold().startswith(prefix.casefold()):

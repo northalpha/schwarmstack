@@ -2,6 +2,7 @@
 
 import pytest
 from files import DWARF_KEYWORDS as DWARF
+from files import SIRIL_KEYWORDS as SIRIL
 from files import UNKNOWN_CREATOR_KEYWORDS as UNBEKANNT
 from files import fits, xisf
 
@@ -37,6 +38,27 @@ def test_dwarf_pro_light_wird_vorgeschlagen_und_erst_per_klick_gespeichert(parti
     assert master.exposure_per_light == 15
     assert master.exposure_per_light_source == "berechnet"
     assert "Übernehmen" not in response.json()["html"]
+
+
+def test_siril_master_aus_dwarf_lights_wird_als_siril_erkannt(participant):
+    master = participant.upload(fits(keywords=SIRIL))
+
+    assert master.creator == "Siril 1.4.5"
+    assert master.exposure_per_light == 15
+    assert master.exposure_per_light_source == "header"
+    assert master.total_exposure == 5715
+    assert master.total_exposure_source == "header"
+    assert master.light_count == 381
+
+
+def test_siril_ohne_livetime_deutet_exptime_als_zeit_je_light(participant):
+    ohne_livetime = [k for k in SIRIL if k[0] != "LIVETIME"]
+    master = participant.upload(fits(keywords=ohne_livetime))
+
+    assert master.creator == "Siril 1.4.5"
+    assert master.exposure_per_light == 15
+    assert master.total_exposure is None
+    assert "5715 s, berechnet aus 15 s × 381." in participant.page()
 
 
 def test_unbekannter_erzeuger_nichts_berechnet_formular_fragt_nach_exptime(participant):

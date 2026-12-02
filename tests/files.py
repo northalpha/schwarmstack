@@ -109,6 +109,17 @@ DWARF_KEYWORDS = [
     ("INSTRUME", "DWARF3 TELE", ""),
     ("TELESCOP", "DWARF3", ""),
 ]
+# Echter Siril-Master aus DWARF-3-Lights (#63), ohne Standortdaten: `ORIGIN` stammt aus dem
+# Referenzbild, `EXPTIME` ist die Zeit je Light, `LIVETIME` die Gesamtzeit.
+SIRIL_KEYWORDS = [
+    ("ORIGIN", "DWARFLAB", "Organization or institution"),
+    ("PROGRAM", "Siril 1.4.5", "Software that created this HDU"),
+    ("EXPTIME", 15.0, "[s] Exposure Time"),
+    ("STACKCNT", 381, "Stack frames"),
+    ("LIVETIME", 5715.0, "[s] Exposure time after deadtime correction"),
+    ("INSTRUME", "DWARF3 TELE", ""),
+    ("TELESCOP", "DWARF3", ""),
+]
 UNKNOWN_CREATOR_KEYWORDS = [
     ("SWCREATE", "Sternenzaehler 2.1", ""),
     ("EXPTIME", 300.0, ""),

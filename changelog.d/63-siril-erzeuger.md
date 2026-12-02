@@ -1,0 +1,1 @@
+- Siril als Erzeuger (#63): `PROGRAM` zählt jetzt zum Erzeuger und geht vor `SWCREATE` und `ORIGIN`; bei Siril gilt `EXPTIME` als Zeit pro Light. Warum: Siril übernimmt `ORIGIN = DWARFLAB` aus den Lights, ohne `LIVETIME` wurde die Zeit pro Light als Gesamtzeit gespeichert.
