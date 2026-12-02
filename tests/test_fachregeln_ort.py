@@ -22,7 +22,7 @@ SCHREIBEND = {
     "bulk_update",
 }
 # Fachmodule: `masters.delete(…)` ist ein Aufruf der Regel, kein Schreibzugriff der Oberfläche.
-FACHMODULE = {"services", "masters"}
+FACHMODULE = {"services", "masters", "einwilligung"}
 # (Datei, Zeile) mit begründeter Ausnahme; leer lassen, solange es geht.
 AUSNAHMEN: set[tuple[str, int]] = set()
 
@@ -40,6 +40,40 @@ def test_oberflaechen_schreiben_nicht_selbst(datei):
         and (datei, knoten.lineno) not in AUSNAHMEN
     ]
     assert not treffer, (
-        "Schreibzugriff in der Oberfläche; die Regel gehört nach services.py oder masters.py "
+        "Schreibzugriff in der Oberfläche; die Regel gehört nach services.py, masters.py oder "
+        "einwilligung.py "
         "(CODING_STANDARDS.md, „Wo Fachverhalten liegt“): " + ", ".join(treffer)
     )
+
+
+def _kette(knoten) -> set[str]:
+    """Namen und Attribute einer Aufrufkette wie `submission.consents.filter(…).update`."""
+    namen = set()
+    while True:
+        if isinstance(knoten, ast.Call):
+            knoten = knoten.func
+        elif isinstance(knoten, ast.Attribute):
+            namen.add(knoten.attr)
+            knoten = knoten.value
+        elif isinstance(knoten, ast.Name):
+            namen.add(knoten.id)
+            return namen
+        else:
+            return namen
+
+
+def test_nur_einwilligung_aendert_einwilligungen():
+    """Consent-Zeilen ändert allein `einwilligung.py` (Issue #200)."""
+    treffer = []
+    for datei in sorted(SUBMISSIONS.glob("*.py")):
+        if datei.name == "einwilligung.py":
+            continue
+        for knoten in ast.walk(ast.parse(datei.read_text())):
+            if (
+                isinstance(knoten, ast.Call)
+                and isinstance(knoten.func, ast.Attribute)
+                and knoten.func.attr in SCHREIBEND
+                and _kette(knoten.func.value) & {"Consent", "consents"}
+            ):
+                treffer.append(f"{datei.name}:{knoten.lineno} .{knoten.func.attr}()")
+    assert not treffer, "Einwilligungen ändert nur einwilligung.py: " + ", ".join(treffer)

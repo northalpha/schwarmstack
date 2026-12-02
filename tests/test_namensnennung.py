@@ -6,7 +6,7 @@ import pytest
 from files import fits
 from uploads_helper import upload
 
-from submissions import protokoll, services
+from submissions import einwilligung, protokoll
 from submissions.models import Consent, Master, Submission
 
 pytestmark = pytest.mark.django_db
@@ -103,7 +103,7 @@ def test_begleitdatei_nach_widerruf_hat_keine_namensnennung(
     """Der Widerruf löscht die Namensnennung; spätere Begleitdateien nennen nichts."""
     client.post("/", valid_form)
     submission = Submission.objects.get()
-    services.revoke(submission.consents.get(kind="publish_credit"), actor=protokoll.PARTICIPANT)
+    einwilligung.revoke(submission.consents.get(kind="publish_credit"), actor=protokoll.PARTICIPANT)
     response = upload(client, submission.reference, fits())
     master = Master.objects.get(public_id=response.json()["masterId"])
     assert sidecar(storage_dir, master)["credit_name"] is None
@@ -115,13 +115,13 @@ def test_widerrufen_laesst_sich_nur_die_namensnennung(participant):
     submission = Submission.objects.get(reference=participant.reference)
     consents = {c.kind: c for c in submission.consents.all()}
 
-    assert services.revoke(consents[Consent.Kind.PUBLISH_CREDIT], actor=protokoll.PARTICIPANT)
+    assert einwilligung.revoke(consents[Consent.Kind.PUBLISH_CREDIT], actor=protokoll.PARTICIPANT)
     submission.refresh_from_db()
     assert not submission.is_deleted
 
     project_use = consents[Consent.Kind.PROJECT_USE]
     with pytest.raises(ValueError):
-        services.revoke(project_use, actor=protokoll.PARTICIPANT)
+        einwilligung.revoke(project_use, actor=protokoll.PARTICIPANT)
     project_use.refresh_from_db()
     assert project_use.revoked_at is None
     submission.refresh_from_db()

@@ -8,7 +8,7 @@ from django.utils import timezone
 from files import fits
 from photo_files import foto
 
-from submissions import masters, photos, protokoll, services, window
+from submissions import einwilligung, masters, photos, protokoll, services, window
 from submissions.models import Master, Submission
 
 pytestmark = pytest.mark.django_db
@@ -28,7 +28,7 @@ def test_foto_hinzufuegen_geht_nach_dem_ende_der_aktion_nicht_mehr(participant, 
     clean = photos.clean(io.BytesIO(foto("jpeg")))
     end_action(campaign)
     with pytest.raises(window.NotAllowed):
-        services.add_photo(participant.submission, clean, consent_given=True)
+        einwilligung.add_photo(participant.submission, clean, consent_given=True)
     assert participant.submission.photo is None
 
 
@@ -78,7 +78,7 @@ def test_protokoll_ist_vollstaendig_und_nennt_den_akteur(participant, operator):
     services.change_exposure(master, {"light_count": "3"}, actor=PARTICIPANT)
     masters.delete(master, actor=PARTICIPANT)
     consent = participant.submission.consents.get(kind="publish_credit")
-    services.revoke(consent, actor=PARTICIPANT)
+    einwilligung.revoke(consent, actor=PARTICIPANT)
     services.delete_submission(participant.submission, actor=protokoll.Operator(operator))
 
     entries = list(LogEntry.objects.order_by("action_time", "pk"))
@@ -100,8 +100,8 @@ def test_foto_loeschen_und_submission_loeschen_stehen_im_protokoll(participant, 
     from django.contrib.admin.models import LogEntry
 
     clean = photos.clean(io.BytesIO(foto("jpeg")))
-    services.add_photo(participant.submission, clean, consent_given=True)
-    services.delete_photo(participant.submission, actor=PARTICIPANT)
+    einwilligung.add_photo(participant.submission, clean, consent_given=True)
+    einwilligung.delete_photo(participant.submission, actor=PARTICIPANT)
     services.delete_submission(participant.submission, actor=PARTICIPANT)
 
     messages = list(
