@@ -3,7 +3,7 @@ name = "schwarmstack"
 version = "0.5.0"
 requires-python = ">=3.12"
 dependencies = [
-    "boto3>=1.44.13",
+    "boto3>=1.44.14",
     "defusedxml>=0.7.1",
     "django>=6.1,<6.2",
     "gunicorn>=27.0.1",
