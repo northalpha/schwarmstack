@@ -1,1 +1,0 @@
-- Große XISF-Header (#186): Die Prüfung lädt einen XISF-Header, der länger als 1 MiB ist, gezielt nach (höchstens 64 MiB), statt ihn abzuschneiden. Warum: Gültige Master mit eingebetteter Vorschau oder langem Verlauf wurden als „Der Header ist unvollständig oder beschädigt“ abgelehnt.

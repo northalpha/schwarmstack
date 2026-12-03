@@ -1,1 +1,0 @@
-- Submissions im Admin zusammenführen (#31): Betreiber führen die zweite Submission derselben Person in eine ein (Admin → Submission → „Zusammenführen …“, mit Vorschau). Die alte Submission-ID bleibt als Alias und führt den Browser auf die verbliebene Submission. Warum: Dieselbe Person in einem zweiten Browser legt sonst eine eigene Submission an (ADR 0002).

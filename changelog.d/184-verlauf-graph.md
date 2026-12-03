@@ -1,1 +1,0 @@
-- Verlauf als Graph (#184): Die Statistik im Admin zeigt neue Submissions und angenommene Datenmenge über die Tage der Aktion (Säulen je Tag, Linie kumuliert) als SVG über der Tabelle. Warum: In der Tabelle allein ist die Entwicklung über die Aktion schwer zu erkennen.

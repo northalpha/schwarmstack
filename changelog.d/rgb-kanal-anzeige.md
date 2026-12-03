@@ -1,1 +1,0 @@
-- RGB-Master zeigen den Kanal in den Belichtungsangaben als festen Wert mit Hinweis statt gar nicht. Warum: Ohne Zeile wirkte es, als fehle die Kanal-Auswahl; ein RGB-Master hat drei Ebenen, der Kanal ist nicht änderbar (#194).
