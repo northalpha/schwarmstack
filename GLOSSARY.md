@@ -150,7 +150,7 @@ Die Übergabe aller Master und Equipment-Fotos an den Betreiber: ein Manifest un
 _Avoid_: Download (für den Gesamtvorgang), Archiv, Paket
 
 **Manifest**:
-Die Liste aller Submissions und ihrer Master mit Angaben, Belichtungsangaben je Master, Einwilligungen und Prüfsummen, die zum Export gehört. Einzige Quelle für die öffentliche Namensnennung, denn Schwarmstack selbst zeigt nichts öffentlich an außer den Community-Zahlen, reinen Summen ohne Namen, Submission-IDs oder einzelne Submissions; nach Ablauf der Löschfrist auch der einzige Nachweis der Einwilligungen.
+Die Liste aller Submissions und ihrer Master mit Angaben, Belichtungsangaben je Master, Einwilligungen und Prüfsummen, die zum Export gehört. Einzige Quelle für die öffentliche Namensnennung, denn Schwarmstack selbst zeigt nichts öffentlich an außer den Community-Zahlen, reinen Summen ohne Namen, Submission-IDs oder einzelne Submissions; nach Ablauf der Löschfrist auch der einzige Nachweis der Einwilligungen, bei einem Ziel einer Zusammenführung auch der seiner Quellen (`merged_from`, ohne deren Namen).
 _Avoid_: Index, Übersicht
 
 **Löschfrist**:
@@ -169,7 +169,7 @@ _Avoid_: Aktion (das ist die **Aktion**), Use Case
 Die Liste aller Änderungen an Submissions und Mastern, im Admin einsehbar. Jeder Eintrag nennt den Betreiber oder „durch Teilnehmende“; vollständig ist es, weil die Operation es schreibt, nicht ihr Aufrufer.
 
 **Nachtrag** (`amended_at`):
-Ein Widerruf oder eine Löschung, die nach dem endgültigen Export eingeht. Der Nachtrag wirkt in Schwarmstack sofort und wird den Betreibern als Änderung am bereits übergebenen Export gemeldet, damit sie ihre Kopien anpassen.
+Ein Widerruf oder eine Löschung, die nach dem endgültigen Export eingeht. Der Nachtrag wirkt in Schwarmstack sofort und wird den Betreibern als Änderung am bereits übergebenen Export gemeldet, damit sie ihre Kopien anpassen. Betrifft er eine zusammengeführte Quelle, steht er am Ziel, wie auch ihre Einwilligungen im Manifest.
 _Avoid_: Korrektur, Änderung (ohne Bezug)
 
 **Betriebsmeldung** (`notices`):

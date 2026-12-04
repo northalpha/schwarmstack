@@ -1,0 +1,1 @@
+- Manifest (#182): Beim Ziel einer Zusammenführung steht `merged_from` mit den Quellen (Submission-ID, Zeitpunkte) und ihren Einwilligungen samt Fassung und Widerruf. Warum: Nach der Löschfrist ist das Manifest der einzige Nachweis der Einwilligungen, unter denen die Master der Quelle hochgeladen wurden. Ein Nachtrag zu einer Quelle wird am Ziel vermerkt.
