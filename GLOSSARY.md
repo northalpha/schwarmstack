@@ -169,7 +169,7 @@ _Avoid_: Aktion (das ist die **Aktion**), Use Case
 Die Liste aller Änderungen an Submissions und Mastern, im Admin einsehbar. Jeder Eintrag nennt den Betreiber oder „durch Teilnehmende“; vollständig ist es, weil die Operation es schreibt, nicht ihr Aufrufer.
 
 **Nachtrag** (`amended_at`):
-Ein Widerruf oder eine Löschung, die nach dem endgültigen Export eingeht. Der Nachtrag wirkt in Schwarmstack sofort und wird den Betreibern als Änderung am bereits übergebenen Export gemeldet, damit sie ihre Kopien anpassen.
+Ein Widerruf oder eine Löschung, die nach dem endgültigen Export eingeht. Der Nachtrag wirkt in Schwarmstack sofort und wird den Betreibern als Änderung am bereits übergebenen Export gemeldet, damit sie ihre Kopien anpassen. Betrifft er eine zusammengeführte Quelle, steht er am Ziel, wie auch ihre Einwilligungen im Manifest.
 _Avoid_: Korrektur, Änderung (ohne Bezug)
 
 **Betriebsmeldung** (`notices`):

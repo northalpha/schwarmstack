@@ -464,6 +464,30 @@ def test_widerruf_einer_alias_einwilligung_nach_dem_export_wird_am_ziel_gemeldet
     assert quelle.reference in mailoutbox[0].body
 
 
+def test_loeschung_des_ziels_nach_dem_export_ist_ein_nachtrag_am_ziel(
+    zwei, operator_actor, campaign, mailoutbox, settings
+):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    settings.OPERATOR_EMAILS = ["betrieb@example.org"]
+    ziel, quelle = zwei
+    merge(operator_actor, ziel.submission, quelle.submission)
+    campaign.starts_at = timezone.now() - timedelta(days=60)
+    campaign.ends_at = timezone.now() - timedelta(days=10)
+    campaign.exported_at = timezone.now() - timedelta(days=2)
+    campaign.save()
+
+    services.delete_submission(Submission.objects.get(pk=ziel.submission.pk), actor=operator_actor)
+
+    assert Submission.objects.get(pk=ziel.submission.pk).amended_at is not None
+    assert not Submission.objects.get(pk=quelle.submission.pk).consents.exists()
+    entry = _manifest_entries(campaign)[ziel.reference]
+    assert entry["amended_at"] and "merged_from" not in entry
+    assert len(mailoutbox) == 1
+
+
 # -- Löschfrist ---------------------------------------------------------------------
 
 
