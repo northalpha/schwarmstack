@@ -393,6 +393,77 @@ def test_manifest_fuehrt_den_alias_ohne_angaben_auf(zwei, operator_actor, campai
     assert len(entries[ziel.reference]["masters"]) == 1
 
 
+def _manifest_entries(campaign):
+    from submissions import export
+
+    return {e["reference"]: e for e in export.manifest(campaign)["submissions"]}
+
+
+def test_manifest_nennt_die_einwilligungen_der_quelle_beim_ziel(zwei, operator_actor, campaign):
+    ziel, quelle = zwei
+    merge(operator_actor, ziel.submission, quelle.submission)
+
+    entries = _manifest_entries(campaign)
+    (aus,) = entries[ziel.reference]["merged_from"]
+    assert aus["reference"] == quelle.reference
+    assert aus["merged_at"] and aus["created_at"]
+    assert {c["kind"] for c in aus["consents"]} == {"project_use", "publish_credit"}
+    assert all(c["text_version"] and c["granted_at"] for c in aus["consents"])
+    # Der Alias-Eintrag bleibt ohne Einwilligungen.
+    assert "consents" not in entries[quelle.reference]
+    assert entries[ziel.reference]["merged_from"][0].keys().isdisjoint({"credit_name"})
+
+
+def test_manifest_ohne_zusammenfuehrung_hat_leeres_merged_from(participant, campaign):
+    assert _manifest_entries(campaign)[participant.reference]["merged_from"] == []
+
+
+def test_manifest_leitet_aus_der_quelle_keinen_namen_ab(
+    participant, anonym_form, operator_actor, campaign
+):
+    from uploads_helper import Participant
+
+    quelle = Participant(anonym_form)
+    merge(operator_actor, participant.submission, quelle.submission)
+    entry = _manifest_entries(campaign)[participant.reference]
+    assert entry["credit_name"] is None
+    assert "Sternguck" not in json.dumps(entry["merged_from"])
+
+
+def test_manifest_fuehrt_ketten_flach(zwei, another, operator_actor, campaign):
+    ziel, quelle = zwei
+    frueher = another()
+    merge(operator_actor, quelle.submission, frueher.submission)
+    merge(operator_actor, ziel.submission, quelle.submission)
+    entry = _manifest_entries(campaign)[ziel.reference]
+    assert {m["reference"] for m in entry["merged_from"]} == {quelle.reference, frueher.reference}
+
+
+def test_widerruf_einer_alias_einwilligung_nach_dem_export_wird_am_ziel_gemeldet(
+    zwei, operator_actor, campaign, mailoutbox, settings
+):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from submissions import einwilligung
+
+    settings.OPERATOR_EMAILS = ["betrieb@example.org"]
+    ziel, quelle = zwei
+    merge(operator_actor, ziel.submission, quelle.submission)
+    campaign.starts_at = timezone.now() - timedelta(days=60)
+    campaign.ends_at = timezone.now() - timedelta(days=10)
+    campaign.exported_at = timezone.now() - timedelta(days=2)
+    campaign.save()
+
+    consent = Submission.objects.get(pk=quelle.submission.pk).consents.get(kind="publish_credit")
+    einwilligung.revoke(consent, actor=protokoll.PARTICIPANT)
+
+    assert Submission.objects.get(pk=ziel.submission.pk).amended_at is not None
+    assert Submission.objects.get(pk=quelle.submission.pk).amended_at is None
+    assert quelle.reference in mailoutbox[0].body
+
+
 # -- Löschfrist ---------------------------------------------------------------------
 
 

@@ -89,7 +89,13 @@ def manifest(campaign: Campaign, *, links: bool = False) -> dict:
         Submission.objects.order_by("created_at")
         .select_related("equipment_photo", "merged_into")
         .prefetch_related(
-            Prefetch("consents", queryset=Consent.objects.order_by("kind", "granted_at", "pk")),
+            Prefetch("consents", queryset=_consents_queryset()),
+            Prefetch(
+                "aliases",
+                queryset=Submission.objects.order_by("merged_at", "pk").prefetch_related(
+                    Prefetch("consents", queryset=_consents_queryset())
+                ),
+            ),
             Prefetch(
                 "masters",
                 queryset=Master.objects.filter(state=Master.State.ACCEPTED)
@@ -120,7 +126,6 @@ def manifest(campaign: Campaign, *, links: bool = False) -> dict:
                 }
             )
             continue
-        consents = list(submission.consents.all())
         entries.append(
             {
                 "reference": submission.reference,
@@ -128,14 +133,18 @@ def manifest(campaign: Campaign, *, links: bool = False) -> dict:
                 "setup_description": submission.setup_description,
                 "created_at": _time(submission.created_at),
                 "amended_at": _time(submission.amended_at),
-                "consents": [
+                "consents": _consents(submission),
+                # Die Quellen mit ihren Einwilligungen: Die Master der Quelle sind unter deren
+                # Einwilligung hochgeladen worden. Kein Name der Quelle, er ist beim Zusammenführen
+                # gelöscht; die öffentliche Namensnennung gilt nur nach `credit_name` des Ziels.
+                "merged_from": [
                     {
-                        "kind": c.kind,
-                        "granted_at": _time(c.granted_at),
-                        "text_version": c.text_version,
-                        "revoked_at": _time(c.revoked_at),
+                        "reference": alias.reference,
+                        "merged_at": _time(alias.merged_at),
+                        "created_at": _time(alias.created_at),
+                        "consents": _consents(alias),
                     }
-                    for c in consents
+                    for alias in submission.aliases.all()
                 ],
                 "masters": [_master(m, storage, seconds) for m in submission.masters.all()],
                 "equipment_photo": _photo(submission, storage, seconds),
@@ -156,6 +165,22 @@ def manifest(campaign: Campaign, *, links: bool = False) -> dict:
         ),
         "submissions": entries,
     }
+
+
+def _consents_queryset():
+    return Consent.objects.order_by("kind", "granted_at", "pk")
+
+
+def _consents(submission: Submission) -> list[dict]:
+    return [
+        {
+            "kind": c.kind,
+            "granted_at": _time(c.granted_at),
+            "text_version": c.text_version,
+            "revoked_at": _time(c.revoked_at),
+        }
+        for c in submission.consents.all()
+    ]
 
 
 def _master(master: Master, storage, seconds: int | None) -> dict:

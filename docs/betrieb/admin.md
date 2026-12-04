@@ -70,10 +70,10 @@ Unter *Aktion → Export* (ADR 0008):
   Setup, Anlagezeitpunkt, alle Einwilligungen mit Art, Zeitpunkt, Fassung und Widerruf; je
   angenommenem Master Kanal, Originalname, Größe, Prüfsumme, Dublettenverweis, Zielpfad, Belichtungsangaben (`exposure`: Belichtung je Light, Anzahl, Gesamtbelichtung, Instrument, Teleskop, Erzeuger, Kanal, je Wert mit Herkunft) und (nach
   dem endgültigen Export) Link; dazu das Equipment-Foto als
-  `SW-7K3Q/equipment.jpg` (ohne Thumbnail, ohne Prüfsumme). Gelöschte Submissions nur mit Submission-ID und Zeitpunkt. Das Manifest
+  `SW-7K3Q/equipment.jpg` (ohne Thumbnail, ohne Prüfsumme). Zusammengeführte Submissions: beim Ziel `merged_from` mit den Quellen (Submission-ID, Zeitpunkte, Einwilligungen wie oben, ohne Namen), die Quelle selbst nur als Alias (`merged_into`). Gelöschte Submissions nur mit Submission-ID und Zeitpunkt. Das Manifest
   ist nach der Löschung der einzige Nachweis der Einwilligungen: aufbewahren.
 - **Nachtrag**: Widerruf oder Löschung nach dem endgültigen Export wirkt sofort, wird an der
-  Submission vermerkt (`amended_at` im Manifest, Filter „Nachtrag“ in der Liste der Submissions, Liste
+  Submission vermerkt (bei einer zusammengeführten Quelle am Ziel; `amended_at` im Manifest, Filter „Nachtrag“ in der Liste der Submissions, Liste
   auf der Export-Seite) und per Betriebsmeldung gemeldet, nur mit der Submission-ID. Danach
   lokale Kopien und die Credits-Liste anpassen.
 - **Löschfrist**: 30 Tage ab dem endgültigen Export; die restlichen Tage stehen auf der Statistik

@@ -150,7 +150,7 @@ Die Übergabe aller Master und Equipment-Fotos an den Betreiber: ein Manifest un
 _Avoid_: Download (für den Gesamtvorgang), Archiv, Paket
 
 **Manifest**:
-Die Liste aller Submissions und ihrer Master mit Angaben, Belichtungsangaben je Master, Einwilligungen und Prüfsummen, die zum Export gehört. Einzige Quelle für die öffentliche Namensnennung, denn Schwarmstack selbst zeigt nichts öffentlich an außer den Community-Zahlen, reinen Summen ohne Namen, Submission-IDs oder einzelne Submissions; nach Ablauf der Löschfrist auch der einzige Nachweis der Einwilligungen.
+Die Liste aller Submissions und ihrer Master mit Angaben, Belichtungsangaben je Master, Einwilligungen und Prüfsummen, die zum Export gehört. Einzige Quelle für die öffentliche Namensnennung, denn Schwarmstack selbst zeigt nichts öffentlich an außer den Community-Zahlen, reinen Summen ohne Namen, Submission-IDs oder einzelne Submissions; nach Ablauf der Löschfrist auch der einzige Nachweis der Einwilligungen, bei einem Ziel einer Zusammenführung auch der seiner Quellen (`merged_from`, ohne deren Namen).
 _Avoid_: Index, Übersicht
 
 **Löschfrist**:

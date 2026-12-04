@@ -19,6 +19,11 @@ def melden(submission: Submission, what: str) -> None:
     geschieht nichts."""
     if not window.is_frozen(Campaign.current()):
         return
+    if submission.merged_into_id:
+        # Der Nachweis der Quelle steht im Manifest beim Ziel (`merged_from`), also auch der
+        # Nachtrag dort.
+        what = f"{what} (Quelle {submission.reference})"
+        submission = submission.merged_into
     submission.amended_at = timezone.now()
     submission.save(update_fields=["amended_at"])
     notices.send(
