@@ -4,6 +4,10 @@
 
 Neue Einträge stehen bis zum Release je Änderung in [`changelog.d/`](changelog.d/README.md).
 
+## 0.6.1
+
+- Manifest (#182): Beim Ziel einer Zusammenführung steht `merged_from` mit den Quellen (Submission-ID, Zeitpunkte) und ihren Einwilligungen samt Fassung und Widerruf. Warum: Nach der Löschfrist ist das Manifest der einzige Nachweis der Einwilligungen, unter denen die Master der Quelle hochgeladen wurden. Ein Nachtrag zu einer Quelle wird am Ziel vermerkt.
+
 ## 0.6.0
 
 - Submissions im Admin zusammenführen (#31): Betreiber führen die zweite Submission derselben Person in eine ein (Admin → Submission → „Zusammenführen …“, mit Vorschau). Die alte Submission-ID bleibt als Alias und führt den Browser auf die verbliebene Submission. Warum: Dieselbe Person in einem zweiten Browser legt sonst eine eigene Submission an (ADR 0002).
