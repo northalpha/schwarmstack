@@ -7,3 +7,8 @@
 # id = "CVE-2026-12345"          # CVE oder GHSA, wie der Scanner sie meldet
 # grund = "Betrifft nur …, im Image nicht erreichbar."
 # bis = 2027-03-01
+
+[[ausnahme]]
+id = "CVE-2026-137940"
+grund = "Pillow: Absturz bei ImageMath-Division/Modulo mit INT32_MIN und -1. Schwarmstack nutzt ImageMath nicht; noch kein Fix veröffentlicht."
+bis = 2027-01-31
