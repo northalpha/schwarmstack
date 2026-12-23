@@ -103,10 +103,32 @@ preflight() {
     "$@" "http://s3.localhost/$bucket/cors-pruefung"
 }
 
+# erwarte CODE PFAD USER-AGENT: Antwort von Caddy auf diesen Abruf.
+erwarte() {
+  local status
+  status=$(curl -sS --max-time 10 --output /dev/null --write-out '%{http_code}' \
+    --user-agent "$3" "http://localhost$2")
+  [[ $status == "$1" ]] || fehler "$2 als '$3': HTTP $status statt $1."
+}
+
+# KI-Crawler und Scanner werden abgewiesen, Suchmaschinen nicht.
+bot_sperre() {
+  erwarte 403 / 'Mozilla/5.0 (compatible; GPTBot/1.2)'
+  erwarte 403 / 'Mozilla/5.0 (compatible; claudebot/1.0)'
+  erwarte 200 / 'Mozilla/5.0 (compatible; Googlebot/2.1)'
+  erwarte 200 /robots.txt 'GPTBot/1.2'
+  erwarte 404 /wp-login.php 'Mozilla/5.0'
+  erwarte 404 /.env 'Mozilla/5.0'
+  local robots
+  robots=$(curl -fsS --max-time 10 http://localhost/robots.txt)
+  grep -qx 'User-agent: GPTBot' <<<"$robots" || fehler "robots.txt sperrt GPTBot nicht."
+}
+
 pruefen() {
   local status
   status=$(curl -sS --max-time 10 --output /dev/null --write-out '%{http_code}' http://localhost/)
   [[ $status == 200 ]] || fehler "Startseite antwortet HTTP $status statt 200."
+  bot_sperre
 
   # Anmeldung im Admin wie der Browser (CSRF-Cookie, Formular), von innen über Caddy.
   docker compose exec -T -e PFAD="$admin_pfad" -e PASSWORT="$passwort" app python - \
