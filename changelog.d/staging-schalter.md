@@ -1,0 +1,1 @@
+- Staging-Deploy nur noch mit der Repository-Variable `STAGING=an`. Warum: Ohne Staging-Server war `main` nach jedem Merge rot.

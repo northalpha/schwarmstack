@@ -148,7 +148,8 @@ jobs:
 
   staging:
     needs: image
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Nur mit Staging-Server: Repository-Variable STAGING=an (docs/betrieb/deployment.md).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.STAGING == 'an'
     permissions:
       contents: read
       packages: read

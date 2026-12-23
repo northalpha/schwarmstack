@@ -11,7 +11,7 @@ Schwarmstack läuft als Container-Image mit Docker Compose (App mit gunicorn, Ca
 
 ## Wann was deployt wird
 
-- **Push auf `main`:** Tests → Image `sha-<commit>` bauen, im Container `/healthz` prüfen, pushen → nach **Staging**.
+- **Push auf `main`:** Tests → Image `sha-<commit>` bauen, im Container `/healthz` prüfen, pushen → nach **Staging**, aber nur mit der Repository-Variable `STAGING=an` (*Settings → Secrets and variables → Actions → Variables*, nicht im Environment). Ohne Staging-Server bleibt sie weg, der Job `staging` wird dann übersprungen.
 - **Release (`vX.Y.Z`):** Der Merge eines PR „Release vX.Y.Z“ (Skill `/release`) startet `release.yml`: Tests, Image für `linux/amd64` und `linux/arm64` nach GHCR (`vX.Y.Z`, `vX.Y`), Prüfsummen, Attestation, dann Tag und GitHub Release. Das deployt **nichts**; der Tag stößt keinen Deploy an (ADR 0011).
 - **Produktion:** nur von Hand (Actions → CI → *Run workflow*): Umgebung `production` und Image-Tag `vX.Y.Z`, erst nach Freigabe im Environment `production`. Fehlen dort Pflichtwerte, bricht der Job mit einer Liste ab, bevor er den Host anfasst.
 - **Von Hand sonst:** Umgebung und Image-Tag wählen; so wird auch zurückgerollt.
@@ -126,7 +126,7 @@ Sind beide gesetzt, verlangt Caddy für alle Seiten außer `/healthz` und `/zahl
 
 ## 7. Erster Deploy
 
-Ein Push auf `main` (oder *Run workflow* mit einem vorhandenen `sha-…`-Tag) startet den Deploy. Der Deploy-Job ist grün, wenn `https://staging.example.com/healthz` mit `ok` antwortet. `/healthz` prüft Datenbank und S3-Speicher, verlangt kein Passwort und gibt keine Details preis; die Gründe stehen im Log. Dieselbe Adresse nutzt das externe Monitoring (ADR 0007).
+Ein Push auf `main` (mit `STAGING=an`) oder *Run workflow* mit einem vorhandenen `sha-…`-Tag startet den Deploy. Der Deploy-Job ist grün, wenn `https://staging.example.com/healthz` mit `ok` antwortet. `/healthz` prüft Datenbank und S3-Speicher, verlangt kein Passwort und gibt keine Details preis; die Gründe stehen im Log. Dieselbe Adresse nutzt das externe Monitoring (ADR 0007).
 
 ## 8. Aktion anlegen
 
