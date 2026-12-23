@@ -4,6 +4,10 @@
 
 Neue Einträge stehen bis zum Release je Änderung in [`changelog.d/`](changelog.d/README.md).
 
+## 0.6.2
+
+- Bot-Sperre: `robots.txt` untersagt KI-Crawlern und SEO-Bots den Zugriff, Caddy weist sie mit 403 ab und antwortet auf übliche Scanner-Pfade mit 404. Suchmaschinen dürfen weiter indexieren. Warum: Die Seite hatte bisher keinen Schutz vor Crawlern und Scannern.
+
 ## 0.6.1
 
 - Manifest (#182): Beim Ziel einer Zusammenführung steht `merged_from` mit den Quellen (Submission-ID, Zeitpunkte) und ihren Einwilligungen samt Fassung und Widerruf. Warum: Nach der Löschfrist ist das Manifest der einzige Nachweis der Einwilligungen, unter denen die Master der Quelle hochgeladen wurden. Ein Nachtrag zu einer Quelle wird am Ziel vermerkt.
