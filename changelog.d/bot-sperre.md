@@ -1,0 +1,1 @@
+- Bot-Sperre: `robots.txt` untersagt KI-Crawlern und SEO-Bots den Zugriff, Caddy weist sie mit 403 ab und antwortet auf übliche Scanner-Pfade mit 404. Suchmaschinen dürfen weiter indexieren. Warum: Die Seite hatte bisher keinen Schutz vor Crawlern und Scannern.

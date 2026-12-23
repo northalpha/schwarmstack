@@ -148,6 +148,10 @@ Betreiber-Konten für den Admin unter `https://staging.example.com/<ADMIN_PATH>/
 cd /opt/schwarmstack && docker compose run --rm app python manage.py createsuperuser
 ```
 
+## Bots
+
+Caddy liefert `robots.txt` und weist KI-Crawler und SEO-Bots nach User-Agent mit 403 ab, Scanner-Pfade (`*.php`, `/wp-*`, `/.env*`, `/.git*`) mit 404. Suchmaschinen bleiben erlaubt. Die Liste steht im Block `ohne-bots` beider Caddyfiles. Ein gefälschter User-Agent kommt durch.
+
 ## Rollback
 
 Actions → CI → *Run workflow*: Umgebung und den früheren Image-Tag (`sha-…` oder `vX.Y.Z`) eintragen. Für die Produktion unter *Use workflow from* einen Tag `vX.Y.Z` wählen, sonst lässt das Environment den Job nicht zu (nur `v*.*.*` erlaubt). Die Tags stehen im Deploy-Verlauf des Environments und unter *Packages* im Repo. Migrationen werden dabei nicht zurückgedreht: Ein älteres Image läuft nur, wenn es mit dem neueren Datenbankschema zurechtkommt.
