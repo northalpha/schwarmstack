@@ -3,13 +3,13 @@ name = "schwarmstack"
 version = "0.6.2"
 requires-python = ">=3.12"
 dependencies = [
-    "boto3>=1.44.23",
+    "boto3>=1.45.5",
     "defusedxml>=0.7.1",
     "django>=6.1.4,<6.2",
     "gunicorn>=27.0.1",
     "pillow>=13.0.0",
     "pillow-heif>=1.9.0",
-    "qrcode>=8",
+    "qrcode>=8.3.1",
     "whitenoise>=6.9",
 ]
 
@@ -19,13 +19,13 @@ dev = [
     "moto[server]>=5.2.7",
     "piexif>=1.1.3",
     "pip-audit>=2.10.1",
-    "playwright>=1.66.0",
+    "playwright>=1.66.1",
     "pytest>=9.2.0",
     "pytest-django>=4.14.0",
     "pytest-xdist>=3.9.0",
     "pytest-timeout>=2.4",
-    "ruff>=0.17.7",
-    "shellcheck-py>=0.11.0.1",
+    "ruff>=0.17.8",
+    "shellcheck-py>=0.12.0.1",
     "zizmor>=1.33.1",
 ]
 
